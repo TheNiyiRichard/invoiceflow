@@ -33,6 +33,7 @@ var webUrl = builder.Configuration["App:WebUrl"]
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<RecoveryCodes>();
+builder.Services.AddScoped<Sessions>();
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
 
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
@@ -66,7 +67,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(o =>
 })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddPasswordValidator<CommonPasswordValidator>()
-    .AddSignInManager()
+    .AddSignInManager<AppSignInManager>() // Identity's sign-in + a session per browser
     .AddDefaultTokenProviders() // email verification links (24 hours)
     .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenOptions.Provider) // password reset links (1 hour)
     .AddTokenProvider<OneTimeAuthenticatorTokenProvider>(OneTimeAuthenticatorTokenProvider.Provider); // authenticator codes
@@ -77,7 +78,18 @@ builder.Services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifes
 // Each signed-in browser re-checks its account once a minute. A password reset changes the account's
 // security stamp, so every old session is signed out within a minute. (Tests re-check on every request.)
 builder.Services.Configure<SecurityStampValidatorOptions>(o =>
-    o.ValidationInterval = TimeSpan.FromSeconds(builder.Configuration.GetValue("Auth:SessionRecheckSeconds", 60)));
+{
+    o.ValidationInterval = TimeSpan.FromSeconds(builder.Configuration.GetValue("Auth:SessionRecheckSeconds", 60));
+    // The re-check rebuilds the sign-in from the database: carry over which session it is and how they signed in
+    o.OnRefreshingPrincipal = ctx =>
+    {
+        var carry = ctx.CurrentPrincipal?.Claims
+            .Where(c => c.Type is Sessions.ClaimType or "amr")
+            .Select(c => new Claim(c.Type, c.Value)).ToList() ?? [];
+        (ctx.NewPrincipal?.Identity as ClaimsIdentity)?.AddClaims(carry);
+        return Task.CompletedTask;
+    };
+});
 
 builder.Services.ConfigureApplicationCookie(o =>
 {
@@ -90,6 +102,13 @@ builder.Services.ConfigureApplicationCookie(o =>
     // An API answers 401/403 instead of redirecting to a login page
     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
     o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
+    // Every request: this browser's session must still exist (signed out from another device = out now),
+    // then Identity's own security stamp check
+    o.Events.OnValidatePrincipal = async ctx =>
+    {
+        if (!await ctx.HttpContext.RequestServices.GetRequiredService<Sessions>().ValidateAsync(ctx)) return;
+        await SecurityStampValidator.ValidatePrincipalAsync(ctx);
+    };
 });
 
 // "Password was right, now the code": remembers who you are for 5 minutes, and that's all it can do

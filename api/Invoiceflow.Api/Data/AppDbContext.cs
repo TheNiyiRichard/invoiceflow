@@ -12,6 +12,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
     public DbSet<LineItem> LineItems => Set<LineItem>();
     public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
 
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
+
     // Read fresh on every query, so each request only sees its own user's rows
     string? CurrentUserId => currentUser.Id;
 
@@ -90,6 +92,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
             r.Property(x => x.Hash).HasMaxLength(200).IsRequired();
             r.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             r.HasIndex(x => x.UserId);
+        });
+
+        // No query filter on purpose: sessions are checked while the cookie is being read, before the
+        // signed-in user is known, so every query names its user explicitly
+        modelBuilder.Entity<UserSession>(s =>
+        {
+            s.Property(x => x.DeviceHash).HasMaxLength(64).IsRequired();
+            s.Property(x => x.Device).HasMaxLength(60).IsRequired();
+            s.Property(x => x.IpAddress).HasMaxLength(45);
+            s.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            s.HasIndex(x => new { x.UserId, x.DeviceHash });
         });
     }
 }

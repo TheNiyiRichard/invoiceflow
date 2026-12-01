@@ -90,3 +90,5 @@ public class RecoveryCodeInput
     [Required(ErrorMessage = "Enter a code."), StringLength(32, ErrorMessage = "Enter a code.")]
     public string Code { get; set; } = "";
 }
+
+public record SessionDto(Guid Id, string Device, string? IpAddress, DateTime SignedInAt, DateTime LastActiveAt, bool Current);

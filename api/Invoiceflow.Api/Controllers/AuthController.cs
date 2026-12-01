@@ -16,7 +16,7 @@ namespace Invoiceflow.Api.Controllers;
 [ApiController]
 [Route("api/auth")]
 public class AuthController(UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn,
-    IMailer mailer, IConfiguration config, RecoveryCodes recoveryCodes, ILogger<AuthController> logger) : ControllerBase
+    IMailer mailer, IConfiguration config, RecoveryCodes recoveryCodes, Sessions sessions, ILogger<AuthController> logger) : ControllerBase
 {
     // One message for every bad link, so nothing can be learned from it
     const string BadLink = "This link is invalid or has expired.";
@@ -116,6 +116,7 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
             return ValidationProblem(ModelState);
         }
 
+        await sessions.EndAllAsync(user.Id); // off the sessions list too, not just signed out
         await signIn.SignOutAsync(); // this browser too: everyone signs in again with the new password
         logger.LogInformation("Password reset for user {UserId}", user.Id);
         return NoContent();

@@ -28,6 +28,7 @@ Create invoices, send them with signed payment links, get paid by card, and see 
 - [ ] Encryption of sensitive fields at rest
 - [ ] Security headers, CSP and rate limiting
 - [x] Password reset: single-use 1-hour links, same reply for unknown emails, signs out every session
+- [x] Session list with remote sign-out, and an email for every new device
 
 ## Project structure
 
@@ -121,6 +122,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 38 | Nov 25 | Two-factor setup: authenticator app QR code, password and code checks |
 | 39 | Nov 26 | Two-factor sign-in: one-time codes, 5-strike lockout, trusted devices for 30 days |
 | 40 | Nov 27 | Recovery codes: 10 single-use backup codes, shown once and stored hashed |
+| 41 | Nov 28 | Sessions: see and sign out every device, email alerts for new ones |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst

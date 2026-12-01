@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { Copy, DeviceMobile, DownloadSimple, Key, ShieldCheck } from '@phosphor-icons/react'
+import { Copy, Desktop, DeviceMobile, DownloadSimple, Key, ShieldCheck, SignOut } from '@phosphor-icons/react'
 import Dialog from '../components/Dialog.jsx'
 import PasswordField from '../components/PasswordField.jsx'
+import Skeleton from '../components/Skeleton.jsx'
 import TextField from '../components/TextField.jsx'
 import { useAuth } from '../auth/AuthContext.js'
-import { fieldErrors, postJson } from '../api.js'
+import { deleteJson, fieldErrors, getJson, postJson } from '../api.js'
 import '../styles/security.css'
 
 const CODE_COUNT = 10
@@ -95,6 +96,7 @@ export default function Security() {
           </section>
         )}
       </div>
+      <SignedInDevices />
 
       <Dialog open={open === 'setup'} title="Set up two-factor sign-in" onClose={() => done()}>
         <SetupSteps onDone={done} onCancel={() => done()} />
@@ -348,5 +350,120 @@ function TurnOff({ onDone, onCancel }) {
         <button type="submit" className="btn-danger" disabled={busy}>{busy ? 'Checking…' : 'Turn off'}</button>
       </div>
     </form>
+  )
+}
+
+// "Active 12 minutes ago". Worked out when the list arrives, never during render.
+function ago(now, iso) {
+  const minutes = Math.round((now - Date.parse(iso)) / 60000)
+  if (minutes < 5) return 'Active in the last few minutes'
+  if (minutes < 60) return `Active ${minutes} minutes ago`
+  const hours = Math.round(minutes / 60)
+  return `Active ${hours} hour${hours === 1 ? '' : 's'} ago`
+}
+
+const when = (iso) => new Date(iso).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+function SignedInDevices() {
+  const [version, setVersion] = useState(0)
+  const [result, setResult] = useState({ sessions: null, failed: false })
+  const [busy, setBusy] = useState(null) // a session id, or 'others'
+  const [notice, setNotice] = useState(null) // { ok, text }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getJson('/api/auth/sessions', controller.signal)
+      .then((res) => {
+        if (!res.ok) return setResult({ sessions: null, failed: true })
+        const now = Date.now()
+        setResult({
+          failed: false,
+          sessions: res.data.map((s) => ({ ...s, active: s.current ? 'Active now' : ago(now, s.lastActiveAt), since: when(s.signedInAt) })),
+        })
+      })
+      .catch((err) => { if (err.name !== 'AbortError') setResult({ sessions: null, failed: true }) })
+    return () => controller.abort()
+  }, [version])
+
+  async function run(key, request, okText) {
+    setBusy(key)
+    setNotice(null)
+    try {
+      const res = await request()
+      setNotice(res.ok || res.status === 404
+        ? { ok: true, text: okText }
+        : { ok: false, text: 'Couldn’t sign out. Try again.' })
+    } catch {
+      setNotice({ ok: false, text: 'Can’t reach the server. Try again in a moment.' })
+    } finally {
+      setBusy(null)
+      setVersion((v) => v + 1)
+    }
+  }
+
+  const endOne = (id) => run(id, () => deleteJson(`/api/auth/sessions/${id}`),
+    'Signed out. That device needs your password to get back in.')
+  const endOthers = () => run('others', () => postJson('/api/auth/sessions/sign-out-others', {}),
+    'Every other device is signed out, and trusted devices will need a code again.')
+
+  const sessions = result.sessions
+  const others = sessions?.filter((s) => !s.current).length ?? 0
+
+  return (
+    <section className="sec-sessions" aria-labelledby="sessions-title">
+      <div className="sec-section-head">
+        <div>
+          <h2 id="sessions-title" className="sec-section-title">Where you’re signed in</h2>
+          <p className="sec-body">Each sign-in lasts up to 8 hours. Don’t recognise one? Sign it out, then change your password.</p>
+        </div>
+        {others > 0 && (
+          <button type="button" className="btn-secondary" onClick={endOthers} disabled={busy !== null}>
+            <SignOut size={16} />{busy === 'others' ? 'Signing out…' : 'Sign out everywhere else'}
+          </button>
+        )}
+      </div>
+
+      {notice && <p className={notice.ok ? 'notice notice--ok' : 'notice notice--error'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
+      {result.failed && <p className="alert" role="alert">Couldn’t load where you’re signed in. Refresh to try again.</p>}
+
+      {!sessions && !result.failed && (
+        <>
+          <p className="sr-only" role="status">Loading where you’re signed in…</p>
+          <ul className="sess-list" aria-hidden="true">
+            {[180, 140].map((w) => (
+              <li key={w} className="sess-row">
+                <Skeleton w={36} h={36} className="skeleton--round" />
+                <span className="sess-text"><Skeleton w={w} /><Skeleton w={w + 90} h={12} /></span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {sessions && (
+        <ul className="sess-list">
+          {sessions.map((s) => {
+            const Icon = /iPhone|iPad|Android/.test(s.device) ? DeviceMobile : Desktop
+            return (
+              <li key={s.id} className="sess-row">
+                <span className="sess-icon" aria-hidden="true"><Icon size={18} /></span>
+                <span className="sess-text">
+                  <span className="sess-device">
+                    {s.device}
+                    {s.current && <span className="sec-status sec-status--on">This device</span>}
+                  </span>
+                  <span className="sess-meta">{s.active} · Signed in {s.since}{s.ipAddress ? ` · IP ${s.ipAddress}` : ''}</span>
+                </span>
+                {!s.current && (
+                  <button type="button" className="btn-secondary sess-btn" onClick={() => endOne(s.id)} disabled={busy !== null}>
+                    {busy === s.id ? 'Signing out…' : 'Sign out'}
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }

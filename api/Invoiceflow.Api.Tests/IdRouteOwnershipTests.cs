@@ -21,11 +21,13 @@ public class IdRouteOwnershipTests(ApiFactory factory)
         var aInvoice = await a.AddInvoice(aClient.Id);
         var bClient = await b.AddClient("Owned by B"); // so B's request bodies are otherwise valid
 
+        var aSession = (await a.GetFromJsonAsync<List<SessionDto>>("/api/auth/sessions"))!.Single(s => s.Current);
         // Route prefix → A's record, plus a body that would be valid if B owned it
         var targets = new Dictionary<string, (Guid Id, object Body)>
         {
             ["/api/clients/"] = (aClient.Id, new { name = "Hacked by B", email = "hacked@example.com" }),
             ["/api/invoices/"] = (aInvoice.Id, TestApi.InvoiceBody(bClient.Id, "Hacked by B")),
+            ["/api/auth/sessions/"] = (aSession.Id, new { }),
         };
 
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -66,5 +68,7 @@ public class IdRouteOwnershipTests(ApiFactory factory)
         var invoice = await a.GetFromJsonAsync<InvoiceDto>($"/api/invoices/{aInvoice.Id}");
         Assert.Equal(aClient.Id, invoice!.ClientId);
         Assert.Equal("Design work", invoice.LineItems.Single().Description);
+        // B's attempt didn't sign A out
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/api/auth/me")).StatusCode);
     }
 }
