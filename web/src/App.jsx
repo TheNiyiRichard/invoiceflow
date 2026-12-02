@@ -6,7 +6,7 @@ import Overview from './pages/Overview.jsx'
 import Clients from './pages/Clients.jsx'
 import Invoices from './pages/Invoices.jsx'
 import InvoiceEditor from './pages/InvoiceEditor.jsx'
-import ComingSoon from './pages/ComingSoon.jsx'
+import Payments from './pages/Payments.jsx'
 import SignIn from './pages/SignIn.jsx'
 import Register from './pages/Register.jsx'
 import PayPage from './pages/PayPage.jsx'
@@ -28,7 +28,7 @@ export default function App() {
               <Route path="/invoices/new" element={<InvoiceEditor />} />
               <Route path="/invoices/:id" element={<InvoiceEditor />} />
               <Route path="/clients" element={<Clients />} />
-              <Route path="/payments" element={<ComingSoon title="Payments" when="Week 6">Every card payment your clients make, with its date and Stripe reference.</ComingSoon>} />
+              <Route path="/payments" element={<Payments />} />
               <Route path="/security" element={<Security />} />
             </Route>
           </Route>

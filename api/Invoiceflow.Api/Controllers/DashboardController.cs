@@ -5,6 +5,7 @@ using Invoiceflow.Api.Dtos;
 using Invoiceflow.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using static Invoiceflow.Api.Models.UserTime;
 
 namespace Invoiceflow.Api.Controllers;
 
@@ -117,18 +118,6 @@ public class DashboardController(AppDbContext db, CurrentUser currentUser) : Con
         return ValidationProblem(ModelState);
     }
 
-    // The browser sends its time zone. Only zones this server knows are accepted; anything else gets a 400.
-    static TimeZoneInfo? FindZone(string? id) =>
-        id is null ? TimeZoneInfo.Utc
-        : id.Length <= 64 && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone
-        : null;
-
-    // Midnight in the user's zone, as UTC. A few zones skip the hour after midnight when clocks change, so use 1am there.
-    static DateTime ToUtc(DateTime local, TimeZoneInfo zone) =>
-        TimeZoneInfo.ConvertTimeToUtc(zone.IsInvalidTime(local) ? local.AddHours(1) : local, zone);
-
-    static DateOnly LocalDate(DateTime utc, TimeZoneInfo zone) =>
-        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone));
-
+    
     static DateOnly MonthOf(DateOnly d) => new(d.Year, d.Month, 1);
 }

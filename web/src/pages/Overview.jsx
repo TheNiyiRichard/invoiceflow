@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, Plus } from '@phosphor-icons/react'
 import { useAuth } from '../auth/AuthContext.js'
-import { getJson } from '../api.js'
-import { dueInfo, formatMoney, formatMoneyShort, formatMonth, greeting, initials, moneyParts, timeZone, todayLong } from '../format.js'
+import { getInMyTimeZone, getJson } from '../api.js'
+import { dueInfo, formatMoney, formatMoneyShort, formatMonth, greeting, initials, moneyParts, todayLong } from '../format.js'
 import '../styles/invoices.css'
 import '../styles/dashboard.css'
 import Skeleton, { SkeletonRows } from '../components/Skeleton.jsx'
@@ -11,17 +11,10 @@ import Skeleton, { SkeletonRows } from '../components/Skeleton.jsx'
 
 const RECENT = 5
 
-// "This month" means the user's month, so the browser sends its time zone.
-// If the server doesn't know that zone (400), fall back to UTC rather than show nothing.
-async function getInMyZone(path, signal) {
-  const res = await getJson(`${path}?timeZone=${encodeURIComponent(timeZone())}`, signal)
-  return res.status === 400 ? getJson(path, signal) : res
-}
-
 async function loadDashboard(signal) {
   const [stats, flow, recent] = await Promise.all([
-    getInMyZone('/api/dashboard/stats', signal),
-    getInMyZone('/api/dashboard/cash-flow', signal),
+    getInMyTimeZone('/api/dashboard/stats', signal),
+    getInMyTimeZone('/api/dashboard/cash-flow', signal),
     getJson(`/api/invoices?page=1&pageSize=${RECENT}`, signal),
   ])
   if (!stats.ok || !flow.ok || !recent.ok) throw new Error('Dashboard failed to load')

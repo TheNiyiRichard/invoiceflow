@@ -1,3 +1,4 @@
+import { timeZone } from './format.js'
 // Same-origin requests through the Vite proxy: the browser attaches the
 // auth cookie itself, and JavaScript never reads or stores it.
 async function request(url, options = {}) {
@@ -42,4 +43,12 @@ export async function downloadFile(url, fileName) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(href), 1000)
   return { ok: true, status: res.status }
+}
+
+// "This month" means the user's month, so the browser sends its time zone.
+// If the server doesn't know that zone (400), fall back to UTC rather than show nothing.
+export async function getInMyTimeZone(path, signal) {
+  const sep = path.includes('?') ? '&' : '?'
+  const res = await getJson(`${path}${sep}timeZone=${encodeURIComponent(timeZone())}`, signal)
+  return res.status === 400 ? getJson(path, signal) : res
 }

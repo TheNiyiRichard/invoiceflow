@@ -16,3 +16,10 @@ public record PaymentLineDto(int Position, string Description, decimal Quantity,
 // What the payment page needs to show Stripe's card form. The client secret lets this browser confirm
 // this one payment only: it can't change the amount or see any other payment.
 public record CardPaymentDto(string ClientSecret, string PublishableKey);
+
+// One payment on the Payments page. StripeReference is null for invoices marked paid by hand.
+public record PaymentDto(Guid InvoiceId, string Number, string ClientName, decimal Amount, DateTime PaidAt, string? StripeReference);
+
+// A page of payments, newest first, plus what came in during the user's current month ("yyyy-MM")
+public record PaymentsDto(List<PaymentDto> Items, int Page, int PageSize, int TotalCount,
+    decimal CollectedThisMonth, int CountThisMonth, string Month);
