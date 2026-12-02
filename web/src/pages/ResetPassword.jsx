@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowRight } from '@phosphor-icons/react'
 import AuthLayout from '../components/AuthLayout.jsx'
 import PasswordField from '../components/PasswordField.jsx'
 import { useAuth } from '../auth/AuthContext.js'
 import { fieldErrors, postJson } from '../api.js'
+import { usePrivatePage } from '../usePrivatePage.js'
 
 const MIN_LENGTH = 15
 const BAD_LINK = 'This link is invalid, has expired or has already been used. Ask for a new one below.'
@@ -21,18 +22,7 @@ export default function ResetPassword() {
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  // The link carries a secret: never pass it on as a referrer, and keep the page out of search results
-  useEffect(() => {
-    document.title = 'Reset password · Invoiceflow'
-    const tags = [['referrer', 'no-referrer'], ['robots', 'noindex']].map(([name, content]) => {
-      const meta = document.createElement('meta')
-      meta.name = name
-      meta.content = content
-      document.head.appendChild(meta)
-      return meta
-    })
-    return () => tags.forEach((meta) => meta.remove())
-  }, [])
+  usePrivatePage('Reset password')
 
   async function handleSubmit(e) {
     e.preventDefault()

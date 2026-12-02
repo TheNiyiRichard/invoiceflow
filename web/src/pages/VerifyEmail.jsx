@@ -4,6 +4,7 @@ import { ArrowRight } from '@phosphor-icons/react'
 import AuthLayout from '../components/AuthLayout.jsx'
 import { useAuth } from '../auth/AuthContext.js'
 import { postJson } from '../api.js'
+import { usePrivatePage } from '../usePrivatePage.js'
 
 const PROBLEMS = {
   missing: 'This link is incomplete. Open it again from the email, or use “Resend email” in Invoiceflow to get a new one.',
@@ -19,18 +20,7 @@ export default function VerifyEmail() {
   const { user, refresh } = useAuth()
   const [result, setResult] = useState({ key: null, ok: false, problem: '' })
 
-  // The link carries a secret: never pass it on as a referrer, and keep the page out of search results
-  useEffect(() => {
-    document.title = 'Verify email · Invoiceflow'
-    const tags = [['referrer', 'no-referrer'], ['robots', 'noindex']].map(([name, content]) => {
-      const meta = document.createElement('meta')
-      meta.name = name
-      meta.content = content
-      document.head.appendChild(meta)
-      return meta
-    })
-    return () => tags.forEach((meta) => meta.remove())
-  }, [])
+  usePrivatePage('Verify email')
 
   // Verifying changes something, so the page POSTs it. Opening the link (a GET) never does.
   useEffect(() => {

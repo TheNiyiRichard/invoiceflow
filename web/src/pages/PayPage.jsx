@@ -8,6 +8,7 @@ import Skeleton from '../components/Skeleton.jsx'
 import '../styles/app.css'
 import '../styles/invoices.css'
 import '../styles/pay.css'
+import { usePrivatePage } from '../usePrivatePage.js'
 
 const PROBLEMS = {
   404: ['This payment link isn’t valid', 'Make sure you opened the whole link from the email. If it still doesn’t work, reply to the email and ask for a new one.'],
@@ -22,14 +23,7 @@ export default function PayPage() {
   const { token } = useParams()
   const [result, setResult] = useState(null)
 
-  // The token is in the address bar: never send this page's URL to another site, and keep it out of search engines
-  useEffect(() => {
-    const tags = [['referrer', 'no-referrer'], ['robots', 'noindex']].map(([name, content]) =>
-      Object.assign(document.createElement('meta'), { name, content }))
-    document.head.append(...tags)
-    document.title = 'Pay invoice · Invoiceflow'
-    return () => tags.forEach((t) => t.remove())
-  }, [])
+  usePrivatePage('Pay invoice')
 
   useEffect(() => {
     const controller = new AbortController()
