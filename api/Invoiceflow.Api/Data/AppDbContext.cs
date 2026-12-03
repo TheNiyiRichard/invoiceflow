@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
     public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
 
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     // Read fresh on every query, so each request only sees its own user's rows
     string? CurrentUserId => currentUser.Id;
@@ -104,5 +105,41 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
             s.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             s.HasIndex(x => new { x.UserId, x.DeviceHash });
         });
+
+        modelBuilder.Entity<AuditEntry>(a =>
+        {
+            // The table has a trigger that refuses UPDATE and DELETE (see the AddAuditLog migration).
+            // Telling EF about it makes EF save new rows in a way that works with triggers.
+            a.ToTable(t => t.HasTrigger(AuditEntry.AppendOnlyTrigger));
+            a.Property(x => x.OwnerId).HasMaxLength(450).IsRequired();
+            a.Property(x => x.ActorId).HasMaxLength(450);
+            a.Property(x => x.Actor).HasMaxLength(20).IsRequired();
+            a.Property(x => x.Action).HasMaxLength(40).IsRequired();
+            a.Property(x => x.Target).HasMaxLength(200);
+            a.Property(x => x.IpAddress).HasMaxLength(45);
+            // No foreign key to the user on purpose: a history that vanishes with its account isn't much of a history
+            a.HasIndex(x => new { x.OwnerId, x.Id });
+            a.HasQueryFilter(x => x.OwnerId == CurrentUserId);
+        });
+    }
+
+    // The app's lock on the audit log: edits and deletes are refused before they reach the database.
+    // The database has its own lock too (the trigger), for anything that goes around the app.
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        RefuseAuditChanges();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        RefuseAuditChanges();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    void RefuseAuditChanges()
+    {
+        if (ChangeTracker.Entries<AuditEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Audit entries are append-only.");
     }
 }

@@ -2,23 +2,27 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, Plus } from '@phosphor-icons/react'
 import { useAuth } from '../auth/AuthContext.js'
+import { describe } from '../activity.js'
 import { getInMyTimeZone, getJson } from '../api.js'
-import { dueInfo, formatMoney, formatMoneyShort, formatMonth, greeting, initials, moneyParts, todayLong } from '../format.js'
+import { dueInfo, formatMoney, formatMoneyShort, formatMonth, greeting, initials, moneyParts, timeAgo, todayLong } from '../format.js'
+import Skeleton, { SkeletonRows } from '../components/Skeleton.jsx'
 import '../styles/invoices.css'
 import '../styles/dashboard.css'
-import Skeleton, { SkeletonRows } from '../components/Skeleton.jsx'
-
 
 const RECENT = 5
+const ACTIVITY = 6
 
 async function loadDashboard(signal) {
-  const [stats, flow, recent] = await Promise.all([
+  const [stats, flow, recent, audit] = await Promise.all([
     getInMyTimeZone('/api/dashboard/stats', signal),
     getInMyTimeZone('/api/dashboard/cash-flow', signal),
     getJson(`/api/invoices?page=1&pageSize=${RECENT}`, signal),
+    getJson(`/api/audit?pageSize=${ACTIVITY}`, signal),
   ])
-  if (!stats.ok || !flow.ok || !recent.ok) throw new Error('Dashboard failed to load')
-  return { stats: stats.data, flow: flow.data, recent: recent.data }
+  if (!stats.ok || !flow.ok || !recent.ok || !audit.ok) throw new Error('Dashboard failed to load')
+  const now = Date.now() // worked out once, here, never while rendering
+  const activity = audit.data.items.map((e) => ({ ...e, ...describe(e), when: timeAgo(e.at, now) }))
+  return { stats: stats.data, flow: flow.data, recent: recent.data, activity }
 }
 
 // Rounds the tallest bar up to a friendly top, split into 3 lines: $6K, $12K, $18K
@@ -66,7 +70,7 @@ export default function Overview() {
   )
 }
 
-function Dashboard({ stats, flow, recent }) {
+function Dashboard({ stats, flow, recent, activity }) {
   const thisMonth = flow.at(-1)
   const top = chartTop(Math.max(...flow.map((m) => m.paid + m.outstanding)))
   const height = (v) => ({ height: `${(v / top) * 100}%` })
@@ -102,58 +106,62 @@ function Dashboard({ stats, flow, recent }) {
         </div>
       </section>
 
-      <section className="chart-card" aria-labelledby="cash-flow-title">
-        <div className="card-head">
-          <div className="card-title-row">
-            <h2 id="cash-flow-title" className="card-title">Cash flow</h2>
-            <span className="card-meta">{formatMonth(flow[0].month, 'year')} – {formatMonth(thisMonth.month, 'year')}</span>
-          </div>
-          <div className="legend">
-            <span className="legend-item"><span className="swatch swatch--paid" />Paid</span>
-            <span className="legend-item"><span className="swatch swatch--open" />Outstanding</span>
-            <span className="legend-total">Collected {formatMoneyShort(collected)}</span>
-          </div>
-        </div>
-
-        {/* Drawn with plain divs: no chart library. Screen readers get the table below instead. */}
-        <div aria-hidden="true">
-          <div className="plot">
-            {top > 0 && [1, 2, 3].map((n) => (
-              <span key={n} className="gridline" style={{ bottom: `${(n * 100) / 3}%` }}>
-                <span className="axis-label">{formatMoneyShort((top * n) / 3)}</span>
-              </span>
-            ))}
-            {top === 0 && <p className="chart-empty">Nothing paid or outstanding in the last 12 months yet.</p>}
-            <div className="bars">
-              {flow.map((m) => {
-                const current = m === thisMonth
-                return (
-                  <div key={m.month} className={current ? 'bar is-current' : 'bar'}
-                    title={`${formatMonth(m.month, 'year')}: ${formatMoney(m.paid)} paid, ${formatMoney(m.outstanding)} outstanding`}>
-                    {current && top > 0 && <span className="bar-total">{formatMoneyShort(m.paid + m.outstanding)}</span>}
-                    {m.outstanding > 0 && <span className="bar-open" style={height(m.outstanding)} />}
-                    {m.paid > 0 && <span className="bar-paid" style={height(m.paid)} />}
-                  </div>
-                )
-              })}
+      <div className="dash-row">
+        <section className="chart-card" aria-labelledby="cash-flow-title">
+          <div className="card-head">
+            <div className="card-title-row">
+              <h2 id="cash-flow-title" className="card-title">Cash flow</h2>
+              <span className="card-meta">{formatMonth(flow[0].month, 'year')} – {formatMonth(thisMonth.month, 'year')}</span>
+            </div>
+            <div className="legend">
+              <span className="legend-item"><span className="swatch swatch--paid" />Paid</span>
+              <span className="legend-item"><span className="swatch swatch--open" />Outstanding</span>
+              <span className="legend-total">Collected {formatMoneyShort(collected)}</span>
             </div>
           </div>
-          <div className="months">{flow.map((m) => <span key={m.month}>{formatMonth(m.month)}</span>)}</div>
-        </div>
 
-        {/* A table won't shrink to 1px, so the wrapper div does the hiding */}
-        <div className="sr-only">
-          <table>
-            <caption>Cash flow by month</caption>
-            <thead><tr><th scope="col">Month</th><th scope="col">Paid</th><th scope="col">Outstanding</th></tr></thead>
-            <tbody>
-              {flow.map((m) => (
-                <tr key={m.month}><th scope="row">{formatMonth(m.month, 'year')}</th><td>{formatMoney(m.paid)}</td><td>{formatMoney(m.outstanding)}</td></tr>
+          {/* Drawn with plain divs: no chart library. Screen readers get the table below instead. */}
+          <div aria-hidden="true">
+            <div className="plot">
+              {top > 0 && [1, 2, 3].map((n) => (
+                <span key={n} className="gridline" style={{ bottom: `${(n * 100) / 3}%` }}>
+                  <span className="axis-label">{formatMoneyShort((top * n) / 3)}</span>
+                </span>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              {top === 0 && <p className="chart-empty">Nothing paid or outstanding in the last 12 months yet.</p>}
+              <div className="bars">
+                {flow.map((m) => {
+                  const current = m === thisMonth
+                  return (
+                    <div key={m.month} className={current ? 'bar is-current' : 'bar'}
+                      title={`${formatMonth(m.month, 'year')}: ${formatMoney(m.paid)} paid, ${formatMoney(m.outstanding)} outstanding`}>
+                      {current && top > 0 && <span className="bar-total">{formatMoneyShort(m.paid + m.outstanding)}</span>}
+                      {m.outstanding > 0 && <span className="bar-open" style={height(m.outstanding)} />}
+                      {m.paid > 0 && <span className="bar-paid" style={height(m.paid)} />}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="months">{flow.map((m) => <span key={m.month}>{formatMonth(m.month)}</span>)}</div>
+          </div>
+
+          {/* A table won't shrink to 1px, so the wrapper div does the hiding */}
+          <div className="sr-only">
+            <table>
+              <caption>Cash flow by month</caption>
+              <thead><tr><th scope="col">Month</th><th scope="col">Paid</th><th scope="col">Outstanding</th></tr></thead>
+              <tbody>
+                {flow.map((m) => (
+                  <tr key={m.month}><th scope="row">{formatMonth(m.month, 'year')}</th><td>{formatMoney(m.paid)}</td><td>{formatMoney(m.outstanding)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <Activity items={activity} />
+      </div>
 
       <section className="table-card recent" aria-labelledby="recent-title">
         <div className="card-head recent-head">
@@ -201,6 +209,28 @@ function Dashboard({ stats, flow, recent }) {
   )
 }
 
+// The latest entries from the audit log. Names and labels are typed text, so React shows them as text.
+function Activity({ items }) {
+  return (
+    <section className="activity-card" aria-labelledby="activity-title">
+      <div className="card-head"><h2 id="activity-title" className="card-title">Activity</h2></div>
+      {items.length === 0
+        ? <p className="activity-empty">Nothing yet.</p>
+        : (
+          <ul className="activity-list">
+            {items.map(({ id, Icon, text, tone, when, at }) => (
+              <li key={id} className="activity-row">
+                <span className={tone ? `act-icon act-icon--${tone}` : 'act-icon'} aria-hidden="true"><Icon size={15} /></span>
+                <span className={tone === 'bad' ? 'act-text act-text--bad' : 'act-text'} title={text}>{text}</span>
+                <time className="act-time" dateTime={at}>{when}</time>
+              </li>
+            ))}
+          </ul>
+        )}
+    </section>
+  )
+}
+
 // Fixed heights, so the placeholder chart looks the same on every load
 const BAR_HEIGHTS = [30, 45, 38, 55, 42, 60, 48, 66, 52, 70, 58, 74]
 
@@ -218,16 +248,30 @@ function DashboardSkeleton() {
             </div>
           ))}
         </section>
-        <section className="chart-card">
-          <div className="card-head"><h2 className="card-title">Cash flow</h2></div>
-          <div className="plot">
-            <div className="bars">
-              {BAR_HEIGHTS.map((h, i) => (
-                <div key={i} className="bar"><Skeleton h={`${h}%`} className="skeleton--bar" /></div>
-              ))}
+        <div className="dash-row">
+          <section className="chart-card">
+            <div className="card-head"><h2 className="card-title">Cash flow</h2></div>
+            <div className="plot">
+              <div className="bars">
+                {BAR_HEIGHTS.map((h, i) => (
+                  <div key={i} className="bar"><Skeleton h={`${h}%`} className="skeleton--bar" /></div>
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+          <section className="activity-card">
+            <div className="card-head"><h2 className="card-title">Activity</h2></div>
+            <ul className="activity-list">
+              {[70, 55, 80, 60, 50, 65].map((w, i) => (
+                <li key={i} className="activity-row">
+                  <Skeleton w={30} h={30} className="skeleton--tile" />
+                  <Skeleton w={`${w}%`} />
+                  <Skeleton w={40} h={11} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
         <section className="table-card recent">
           <div className="card-head recent-head"><h2 className="card-title">Recent invoices</h2></div>
           <SkeletonRows rows={5} />

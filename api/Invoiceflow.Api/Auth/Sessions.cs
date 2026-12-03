@@ -10,12 +10,13 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Invoiceflow.Api.Audit;
 
 namespace Invoiceflow.Api.Auth;
 
 // A row per signed-in browser. The sign-in cookie carries its id ("sid"), and every request checks the row
 // still exists, so signing a device out from somewhere else takes effect on its very next request.
-public class Sessions(AppDbContext db, TimeProvider clock, IMailer mailer, IConfiguration config, ILogger<Sessions> logger)
+public class Sessions(AppDbContext db, TimeProvider clock, IMailer mailer, IConfiguration config, AuditLog audit, ILogger<Sessions> logger)
 {
     public const string ClaimType = "sid";
     const string BrowserCookie = "__Host-invoiceflow-browser";
@@ -35,7 +36,7 @@ public class Sessions(AppDbContext db, TimeProvider clock, IMailer mailer, IConf
     }
 
     // Called for every completed sign-in (see AppSignInManager)
-    public async Task<Guid> StartAsync(HttpContext http, ApplicationUser user)
+    public async Task<(Guid Id, string Device)> StartAsync(HttpContext http, ApplicationUser user)
     {
         var now = Now;
         var deviceHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(BrowserId(http))));
@@ -63,7 +64,7 @@ public class Sessions(AppDbContext db, TimeProvider clock, IMailer mailer, IConf
         await db.SaveChangesAsync();
 
         if (!known && signedInBefore) await Alert(user, session);
-        return session.Id;
+        return (session.Id, session.Device);
     }
 
     // Runs on every request that carries the sign-in cookie. False = this browser has just been signed out.
@@ -154,6 +155,7 @@ public class Sessions(AppDbContext db, TimeProvider clock, IMailer mailer, IConf
         try
         {
             await mailer.SendAsync(AccountEmail.NewSignIn(user, s.Device, s.IpAddress, s.CreatedAt, $"{config["App:WebUrl"]}/forgot-password"));
+            await audit.WriteAsync(user.Id, "alert.new_device", s.Device);
         }
         catch (Exception ex)
         {

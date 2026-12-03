@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using Invoiceflow.Api.Mail;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Invoiceflow.Api.Audit;
 
 var builder = WebApplication.CreateBuilder(args);
 // QuestPDF: free Community licence (individuals and businesses under $1M a year)
@@ -34,6 +35,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<RecoveryCodes>();
 builder.Services.AddScoped<Sessions>();
+builder.Services.AddScoped<AuditLog>();
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
 
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)

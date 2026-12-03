@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
+using Invoiceflow.Api.Audit;
 
 namespace Invoiceflow.Api.Controllers;
 
@@ -17,7 +18,7 @@ namespace Invoiceflow.Api.Controllers;
 // and EndpointAuthTests proves these routes refuse signed-out requests.
 [ApiController]
 [Route("api/invoices")]
-public class InvoicesController(AppDbContext db, CurrentUser currentUser, PaymentLinks links, IMailer mailer, ILogger<InvoicesController> logger) : ControllerBase
+public class InvoicesController(AppDbContext db, CurrentUser currentUser, PaymentLinks links, IMailer mailer, AuditLog audit, ILogger<InvoicesController> logger) : ControllerBase
 {
     const int MaxPageSize = 50;
     const int MaxNumberAttempts = 5;
@@ -68,7 +69,10 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
         // A financial document: never kept in a browser or shared cache
         Response.Headers.CacheControl = "no-store";
         // The file name comes from the server's own number, never from typed text like a client's name
-        return File(InvoicePdf.Render(invoice, await SenderAsync()), "application/pdf", $"{InvoiceMath.FormatNumber(invoice.Number)}.pdf");
+        var number = InvoiceMath.FormatNumber(invoice.Number);
+        var pdf = InvoicePdf.Render(invoice, await SenderAsync());
+        await audit.WriteAsync(UserId, "invoice.pdf_downloaded", number, invoice.Id); // an export: who took a copy, and when
+        return File(pdf, "application/pdf", $"{number}.pdf");
     }
 
     // POST /api/invoices/{id}/payment-link: a signed link the client can pay with, valid for 30 days.
@@ -84,6 +88,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
             return Problem(statusCode: StatusCodes.Status409Conflict,
                 title: invoice.Status == InvoiceStatus.Draft ? "Send the invoice before sharing a payment link." : "This invoice is already paid.");
 
+        await audit.WriteAsync(UserId, "payment_link.created", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         var (url, expiresAt) = links.CreateLink(invoice.Id);
         return new PaymentLinkDto(url, expiresAt);
     }
@@ -129,6 +134,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
             return Problem(statusCode: StatusCodes.Status502BadGateway, title: "Couldn't send the email. The invoice is still a draft.");
         }
 
+        await audit.WriteAsync(UserId, "invoice.sent", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return ToDto(invoice);
     }
 
@@ -177,6 +183,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
         }
 
         invoice.LastRemindedAt = now;
+        await audit.WriteAsync(UserId, "invoice.reminded", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return ToDto(invoice);
     }
 
@@ -191,6 +198,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
         Apply(invoice, input);
         db.Invoices.Add(invoice);
         await SaveWithNextNumber(invoice);
+        await audit.WriteAsync(UserId, "invoice.created", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return CreatedAtAction(nameof(GetOne), new { id = invoice.Id }, ToDto(invoice));
     }
 
@@ -211,6 +219,8 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
         Apply(invoice, input); // the number and tax rate stay as they were
         invoice.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
+        // Autosave: one "edited" entry per 10 minutes of editing, not one per pause
+        await audit.EditedAsync(UserId, "invoice.updated", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return ToDto(invoice);
     }
 
@@ -227,6 +237,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
 
         db.Invoices.Remove(invoice); // its line items go too (cascade)
         await db.SaveChangesAsync();
+        await audit.WriteAsync(UserId, "invoice.deleted", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return NoContent();
     }
 

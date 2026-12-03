@@ -4,6 +4,7 @@ using Invoiceflow.Api.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Invoiceflow.Api.Audit;
 
 namespace Invoiceflow.Api.Controllers;
 
@@ -14,7 +15,7 @@ namespace Invoiceflow.Api.Controllers;
 [Route("api/auth/2fa")]
 [EnableRateLimiting("auth")]
 public class TwoFactorController(UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn,
-    RecoveryCodes recoveryCodes, ILogger<TwoFactorController> logger) : ControllerBase
+    RecoveryCodes recoveryCodes, AuditLog audit, ILogger<TwoFactorController> logger) : ControllerBase
 {
     const string Issuer = "Invoiceflow";
     const string BadCode = "That code didn't work. Use the newest code in your app, and check your phone sets its time automatically.";
@@ -65,6 +66,7 @@ public class TwoFactorController(UserManager<ApplicationUser> users, SignInManag
         // New security stamp: every other device that was signed in is signed out within a minute. This one stays.
         await signIn.RefreshSignInAsync(user);
         logger.LogInformation("Two-factor sign-in turned on for user {UserId}", user.Id);
+        await audit.WriteAsync(user.Id, "2fa.enabled");
         return await FreshCodes(user);
     }
 
@@ -79,6 +81,7 @@ public class TwoFactorController(UserManager<ApplicationUser> users, SignInManag
         if (!await ValidCode(user, input.Code)) return WrongCode(BadCode);
 
         logger.LogInformation("New recovery codes made for user {UserId}", user.Id);
+        await audit.WriteAsync(user.Id, "recovery_codes.replaced");
         return await FreshCodes(user);
     }
 
@@ -100,6 +103,7 @@ public class TwoFactorController(UserManager<ApplicationUser> users, SignInManag
         await recoveryCodes.DeleteAllAsync(user.Id);  // and the backup codes go with it
         await signIn.RefreshSignInAsync(user);
         logger.LogInformation("Two-factor sign-in turned off for user {UserId}", user.Id);
+        	await audit.WriteAsync(user.Id, "2fa.disabled");
         return NoContent();
     }
 

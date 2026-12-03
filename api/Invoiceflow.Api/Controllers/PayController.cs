@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Invoiceflow.Api.Audit;
 
 namespace Invoiceflow.Api.Controllers;
 
@@ -16,7 +17,7 @@ namespace Invoiceflow.Api.Controllers;
 [AllowAnonymous]
 [EnableRateLimiting("pay")]
 [Route("api/pay")]
-public class PayController(AppDbContext db, PaymentLinks links, CurrentUser currentUser, IPaymentGateway payments, ILogger<PayController> logger) : ControllerBase
+public class PayController(AppDbContext db, PaymentLinks links, CurrentUser currentUser, IPaymentGateway payments, AuditLog audit, ILogger<PayController> logger) : ControllerBase
 {
     // GET /api/pay/{token}: what the payment page shows. Reads only, never changes anything.
     [HttpGet("{token}")]
@@ -67,11 +68,19 @@ public class PayController(AppDbContext db, PaymentLinks links, CurrentUser curr
         var me = currentUser.Id;
 
         // Only Sent becomes Viewed (Overdue and Paid stay as they are). One statement, so repeats change nothing.
-        await db.Invoices.IgnoreQueryFilters()
+        var marked = await db.Invoices.IgnoreQueryFilters()
             .Where(i => i.Id == invoiceId && i.Status == InvoiceStatus.Sent && (me == null || i.OwnerId != me))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(i => i.Status, InvoiceStatus.Viewed)
                 .SetProperty(i => i.UpdatedAt, DateTime.UtcNow));
+
+        // The first time the client opens it goes in the owner's log
+        if (marked == 1)
+        {
+            var opened = await db.Invoices.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.Id == invoiceId).Select(i => new { i.OwnerId, i.Number }).FirstAsync();
+            await audit.WriteAsync(opened.OwnerId, "invoice.viewed", InvoiceMath.FormatNumber(opened.Number), invoiceId, AuditLog.Client);
+        }
         return NoContent();
     }
 

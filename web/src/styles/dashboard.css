@@ -66,3 +66,23 @@
 /* Loading */
 .kpi .skeleton + .skeleton { margin-top: 12px; }
 .skeleton--bar { max-width: 36px; border-radius: 3px 3px 0 0; }
+
+/* Cash flow and activity side by side (screen 1b) */
+.dash-row { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 20px; margin-top: 24px; }
+.dash-row > .chart-card { margin-top: 0; }
+.activity-card { min-width: 0; padding: 18px 22px 10px; border: 1px solid var(--color-hairline); border-radius: var(--radius-md); background: var(--color-surface); }
+.activity-list { margin: 10px 0 0; padding: 0; list-style: none; }
+.activity-row { display: flex; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--color-row-border); }
+.act-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: var(--radius-sm); background: var(--color-neutral-tint); color: var(--color-ink-2); }
+.act-icon--sec { background: var(--color-green-tint); color: var(--color-green); }
+.act-icon--bad { color: var(--color-danger); }
+.act-text { flex: 1; min-width: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-text--bad { color: var(--color-danger); font-weight: 500; }
+.act-time { flex: none; font: 400 11.5px var(--font-mono); color: var(--color-muted); white-space: nowrap; }
+.activity-empty { padding: 12px 0; font-size: 13.5px; color: var(--color-muted); }
+.skeleton--tile { border-radius: var(--radius-sm); }
+.activity-row .skeleton:last-child { margin-left: auto; }
+
+@media (max-width: 1100px) {
+  .dash-row { grid-template-columns: minmax(0, 1fr); }
+}

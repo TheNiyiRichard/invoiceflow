@@ -1,25 +1,28 @@
+using System.Security.Claims;
 using System.Text;
+using Invoiceflow.Api.Audit;
+using Invoiceflow.Api.Auth;
 using Invoiceflow.Api.Dtos;
 using Invoiceflow.Api.Mail;
 using Invoiceflow.Api.Models;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
-using System.Security.Claims;
-using Invoiceflow.Api.Auth;
-using Microsoft.AspNetCore.Authentication;
 
 namespace Invoiceflow.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
 public class AuthController(UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn,
-    IMailer mailer, IConfiguration config, RecoveryCodes recoveryCodes, Sessions sessions, ILogger<AuthController> logger) : ControllerBase
+    IMailer mailer, IConfiguration config, RecoveryCodes recoveryCodes, Sessions sessions, AuditLog audit,
+    ILogger<AuthController> logger) : ControllerBase
 {
     // One message for every bad link, so nothing can be learned from it
     const string BadLink = "This link is invalid or has expired.";
+    const string TimedOut = "Your sign-in timed out. Enter your email and password again.";
 
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
@@ -37,6 +40,7 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
         var result = await users.CreateAsync(user, input.Password);
         if (result.Succeeded)
         {
+            await audit.WriteAsync(user.Id, "account.created");
             // If the email fails, the account still exists: they can sign in and resend it from the banner
             await SendVerification(user);
             return StatusCode(StatusCodes.Status201Created);
@@ -66,7 +70,9 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
 
         // Identity checks it's signed, unexpired and made for this exact account
         var result = await users.ConfirmEmailAsync(user, token);
-        return result.Succeeded ? NoContent() : InvalidLink();
+        if (!result.Succeeded) return InvalidLink();
+        await audit.WriteAsync(user.Id, "email.verified");
+        return NoContent();
     }
 
     // POST /api/auth/resend-verification: a fresh link, from the banner. Shares the per-user email limit.
@@ -91,7 +97,11 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
     public async Task<IActionResult> ForgotPassword(ForgotPasswordInput input)
     {
         var user = await users.FindByEmailAsync(input.Email.Trim());
-        if (user is not null) await SendReset(user);
+        if (user is not null)
+        {
+            await SendReset(user);
+            await audit.WriteAsync(user.Id, "password.reset_requested"); // the owner can see someone asked
+        }
         return NoContent();
     }
 
@@ -117,6 +127,7 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
         }
 
         await sessions.EndAllAsync(user.Id); // off the sessions list too, not just signed out
+        await audit.WriteAsync(user.Id, "password.reset");
         await signIn.SignOutAsync(); // this browser too: everyone signs in again with the new password
         logger.LogInformation("Password reset for user {UserId}", user.Id);
         return NoContent();
@@ -127,11 +138,16 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginInput input)
     {
-        var result = await signIn.PasswordSignInAsync(input.Email.Trim(), input.Password, isPersistent: false, lockoutOnFailure: true);
+        var email = input.Email.Trim();
+        var result = await signIn.PasswordSignInAsync(email, input.Password, isPersistent: false, lockoutOnFailure: true);
         if (result.Succeeded) return NoContent(); // includes a trusted device: the password was enough
 
         // Right password, and 2FA is on: not signed in yet. Only ever said after a correct password.
         if (result.RequiresTwoFactor) return Ok(new LoginStepDto(TwoFactorRequired: true));
+
+        // A wrong password for a real account goes in that account's log. The reply below stays the same.
+        if (await users.FindByEmailAsync(email) is { } known)
+            await audit.WriteAsync(known.Id, result.IsLockedOut ? "signin.locked" : "signin.failed");
 
         // Same message for wrong password, unknown email and locked account,
         // so nobody can learn which accounts exist or are locked
@@ -145,19 +161,21 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
     [HttpPost("login/2fa")]
     public async Task<IActionResult> LoginTwoFactor(TwoFactorLoginInput input)
     {
+        // Who passed the password step on this browser in the last 5 minutes, if anyone
+        var pending = await signIn.GetTwoFactorAuthenticationUserAsync();
+        if (pending is null) return Problem(statusCode: StatusCodes.Status401Unauthorized, title: TimedOut);
+
         var code = string.Concat(input.Code.Where(char.IsAsciiDigit));
         // Wrong codes count towards the same 5-strike lockout as wrong passwords
         var result = await signIn.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: input.TrustDevice);
         if (result.Succeeded) return NoContent();
 
+        await audit.WriteAsync(pending.Id, result.IsLockedOut ? "signin.locked" : "signin.code_failed");
         if (result.IsLockedOut)
         {
             await signIn.SignOutAsync(); // drops the 5-minute cookie too
             return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Too many wrong codes. Sign-in is locked for 15 minutes.");
         }
-        // No password step in the last 5 minutes on this browser
-        if (await signIn.GetTwoFactorAuthenticationUserAsync() is null)
-            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Your sign-in timed out. Enter your email and password again.");
 
         ModelState.AddModelError(nameof(input.Code), "That code didn't work. Use the newest code in your app.");
         return ValidationProblem(ModelState);
@@ -171,19 +189,21 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
     public async Task<IActionResult> LoginRecovery(RecoveryCodeInput input)
     {
         var user = await signIn.GetTwoFactorAuthenticationUserAsync();
-        if (user is null)
-            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Your sign-in timed out. Enter your email and password again.");
+        if (user is null) return Problem(statusCode: StatusCodes.Status401Unauthorized, title: TimedOut);
         if (await users.IsLockedOutAsync(user)) return await LockedOut();
 
         if (!await recoveryCodes.RedeemAsync(user, input.Code))
         {
             await users.AccessFailedAsync(user); // counts towards the same 5-strike lockout
-            if (await users.IsLockedOutAsync(user)) return await LockedOut();
+            var locked = await users.IsLockedOutAsync(user);
+            await audit.WriteAsync(user.Id, locked ? "signin.locked" : "signin.recovery_failed");
+            if (locked) return await LockedOut();
             ModelState.AddModelError(nameof(input.Code), "That recovery code didn't work. Each one works only once.");
             return ValidationProblem(ModelState);
         }
 
         await users.ResetAccessFailedCountAsync(user);
+        await audit.WriteAsync(user.Id, "recovery_code.used");
         await HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme); // the 5-minute cookie is done with
         await signIn.SignInWithClaimsAsync(user, isPersistent: false, [new Claim("amr", "mfa")]);
         logger.LogInformation("User {UserId} signed in with a recovery code", user.Id);
@@ -200,7 +220,7 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
     [HttpPost("logout")]
     public async Task<IActionResult> Logout()
     {
-        await signIn.SignOutAsync();
+        await signIn.SignOutAsync(); // AppSignInManager records it
         return NoContent();
     }
 

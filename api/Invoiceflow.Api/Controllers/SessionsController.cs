@@ -4,6 +4,7 @@ using Invoiceflow.Api.Dtos;
 using Invoiceflow.Api.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Invoiceflow.Api.Audit;
 
 namespace Invoiceflow.Api.Controllers;
 
@@ -11,7 +12,7 @@ namespace Invoiceflow.Api.Controllers;
 // checks another user can't touch these sessions.
 [ApiController]
 [Route("api/auth/sessions")]
-public class SessionsController(Sessions sessions, UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn,
+public class SessionsController(Sessions sessions, UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, AuditLog audit,
     ILogger<SessionsController> logger) : ControllerBase
 {
     string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -31,6 +32,7 @@ public class SessionsController(Sessions sessions, UserManager<ApplicationUser> 
         if (!await sessions.EndAsync(UserId, id)) return NotFound();
         if (id == Sessions.IdOf(User)) await signIn.SignOutAsync(); // ending this one is just signing out
         logger.LogInformation("User {UserId} ended session {SessionId}", UserId, id);
+        await audit.WriteAsync(UserId, "session.ended");
         return NoContent();
     }
 
@@ -43,6 +45,7 @@ public class SessionsController(Sessions sessions, UserManager<ApplicationUser> 
         await users.UpdateSecurityStampAsync(user); // trusted devices are tied to the old stamp, so they need a code again
         await signIn.RefreshSignInAsync(user);      // this browser stays; AppSignInManager ends the other sessions
         logger.LogInformation("User {UserId} signed out everywhere else", user.Id);
+        await audit.WriteAsync(user.Id, "sessions.signed_out_others");
         return NoContent();
     }
 }

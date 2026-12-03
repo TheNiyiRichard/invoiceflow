@@ -79,3 +79,19 @@ export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 export function formatWhen(iso) {
   return new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
 }
+
+// "Just now", "12m ago", "3h ago", "Yesterday", "Oct 9". `now` is passed in, so components stay pure.
+export function timeAgo(iso, now) {
+  const then = new Date(iso)
+  const minutes = Math.floor((now - then) / 60000)
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const today = new Date(now)
+  today.setHours(0, 0, 0, 0)
+  if (then >= today) return `${Math.floor(minutes / 60)}h ago`
+  const yesterday = new Date(today)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (then >= yesterday) return 'Yesterday'
+  const sameYear = then.getFullYear() === today.getFullYear()
+  return then.toLocaleDateString('en-CA', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
+}

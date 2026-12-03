@@ -1,3 +1,4 @@
+using Invoiceflow.Api.Audit;
 using Invoiceflow.Api.Auth;
 using Invoiceflow.Api.Data;
 using Invoiceflow.Api.Dtos;
@@ -11,7 +12,7 @@ namespace Invoiceflow.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/clients")]
-public class ClientsController(AppDbContext db, CurrentUser currentUser) : ControllerBase
+public class ClientsController(AppDbContext db, CurrentUser currentUser, AuditLog audit) : ControllerBase
 {
     // [Authorize] guarantees someone is signed in, so this is never null here
     string UserId => currentUser.Id!;
@@ -40,6 +41,7 @@ public class ClientsController(AppDbContext db, CurrentUser currentUser) : Contr
         Apply(client, input);
         db.Clients.Add(client);
         await db.SaveChangesAsync();
+        await audit.WriteAsync(UserId, "client.created", client.Name, client.Id);
         return CreatedAtAction(nameof(GetOne), new { id = client.Id }, ToDto(client));
     }
 
@@ -50,6 +52,7 @@ public class ClientsController(AppDbContext db, CurrentUser currentUser) : Contr
         if (client is null) return NotFound();
         Apply(client, input);
         await db.SaveChangesAsync();
+        await audit.WriteAsync(UserId, "client.updated", client.Name, client.Id);
         return ToDto(client);
     }
 
@@ -65,6 +68,7 @@ public class ClientsController(AppDbContext db, CurrentUser currentUser) : Contr
 
         db.Clients.Remove(client);
         await db.SaveChangesAsync();
+        await audit.WriteAsync(UserId, "client.deleted", client.Name, client.Id);
         return NoContent();
     }
 

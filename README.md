@@ -124,6 +124,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 40 | Nov 27 | Recovery codes: 10 single-use backup codes, shown once and stored hashed |
 | 41 | Nov 28 | Sessions: see and sign out every device, email alerts for new ones |
 | 42 | Nov 29 | Week 6 review: end-to-end sign-in test, Payments page |
+| 43 | Nov 30 | Append-only audit log for sign-ins, changes and exports; dashboard activity |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst

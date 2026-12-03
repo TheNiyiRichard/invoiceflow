@@ -6,6 +6,7 @@ using Invoiceflow.Api.Pdf;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Invoiceflow.Api.Audit;
 
 namespace Invoiceflow.Api.Controllers;
 
@@ -15,7 +16,7 @@ namespace Invoiceflow.Api.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Route("api/webhooks/stripe")]
-public class StripeWebhookController(AppDbContext db, StripeWebhooks webhooks, IPaymentGateway payments, IMailer mailer, ILogger<StripeWebhookController> logger) : ControllerBase
+public class StripeWebhookController(AppDbContext db, StripeWebhooks webhooks, IPaymentGateway payments, IMailer mailer, AuditLog audit, ILogger<StripeWebhookController> logger) : ControllerBase
 {
     [HttpPost]
     [RequestSizeLimit(256 * 1024)] // Stripe events are a few KB
@@ -41,7 +42,7 @@ public class StripeWebhookController(AppDbContext db, StripeWebhooks webhooks, I
         // Nobody is signed in, so the per-user filter would hide everything. The verified event names the payment.
         var invoice = await db.Invoices.IgnoreQueryFilters().AsNoTracking()
             .Where(i => i.StripePaymentIntentId == paid.IntentId)
-            .Select(i => new { i.Id, i.Total, i.Status })
+            .Select(i => new { i.Id, i.Total, i.Status, i.OwnerId, i.Number })
             .FirstOrDefaultAsync(ct);
 
         // Check 2: the event matches what was saved. Same payment, same invoice, the full amount, in CAD.
@@ -87,7 +88,11 @@ public class StripeWebhookController(AppDbContext db, StripeWebhooks webhooks, I
                 .SetProperty(i => i.UpdatedAt, DateTime.UtcNow), ct);
 
         // Only the delivery that actually marked it Paid sends a receipt, so a repeat never sends a second one
-        if (marked == 1) await SendReceipt(invoice.Id);
+        if (marked == 1)
+        {
+            await audit.WriteAsync(invoice.OwnerId, "invoice.paid", InvoiceMath.FormatNumber(invoice.Number), invoice.Id, AuditLog.Stripe);
+            await SendReceipt(invoice.Id);
+        }
 
         logger.LogInformation("Stripe event {EventId}: invoice {InvoiceId} {Result}", paid.EventId, invoice.Id, marked == 1 ? "marked paid" : "was already paid");
         return Ok();
