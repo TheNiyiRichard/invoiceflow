@@ -36,6 +36,8 @@ builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<RecoveryCodes>();
 builder.Services.AddScoped<Sessions>();
 builder.Services.AddScoped<AuditLog>();
+// Seals each audit entry to the one before it, with its own key (never the payment-link key)
+builder.Services.AddSingleton(new AuditChain(AuditChain.ReadKey(builder.Configuration)));
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
 
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)

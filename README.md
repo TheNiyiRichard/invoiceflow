@@ -23,7 +23,7 @@ Create invoices, send them with signed payment links, get paid by card, and see 
 - [x] Signed, expiring payment links (HMAC-SHA256)
 - [x] Verified Stripe webhooks
 - [x] Email verification before an account can send invoices
-- [ ] Tamper-evident audit log
+- [x] Tamper-evident audit log
 - [ ] Role-based access (Owner, Accountant, Viewer)
 - [ ] Encryption of sensitive fields at rest
 - [ ] Security headers, CSP and rate limiting
@@ -47,6 +47,8 @@ dotnet dev-certs https --trust
 dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost;Database=InvoiceflowDev;Trusted_Connection=True;TrustServerCertificate=True" --project api/Invoiceflow.Api
 $bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 dotnet user-secrets set "PaymentLinks:Key" ([Convert]::ToBase64String($bytes)) --project api/Invoiceflow.Api
+$bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+dotnet user-secrets set "Audit:Key" ([Convert]::ToBase64String($bytes)) --project api/Invoiceflow.Api
 dotnet user-secrets set "Smtp:Username" "your-mailtrap-username" --project api/Invoiceflow.Api
 dotnet user-secrets set "Smtp:Password" "your-mailtrap-password" --project api/Invoiceflow.Api
 dotnet user-secrets set "Stripe:SecretKey" "sk_test_..." --project api/Invoiceflow.Api
@@ -125,6 +127,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 41 | Nov 28 | Sessions: see and sign out every device, email alerts for new ones |
 | 42 | Nov 29 | Week 6 review: end-to-end sign-in test, Payments page |
 | 43 | Nov 30 | Append-only audit log for sign-ins, changes and exports; dashboard activity |
+| 44 | Dec 1 | Tamper-evident audit log: each entry HMAC-sealed to the one before, plus a verify endpoint |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst

@@ -119,6 +119,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
             a.Property(x => x.IpAddress).HasMaxLength(45);
             // No foreign key to the user on purpose: a history that vanishes with its account isn't much of a history
             a.HasIndex(x => new { x.OwnerId, x.Id });
+            // The chain (Audit/AuditChain.cs). Hex text, so plain varchar. Each entry can be followed by only one
+            // other, so two requests at the same moment can't fork the chain: the second one re-links (AuditLog).
+            a.Property(x => x.PreviousHash).HasMaxLength(64).IsUnicode(false).IsRequired();
+            a.Property(x => x.Hash).HasMaxLength(64).IsUnicode(false).IsRequired();
+            a.HasIndex(x => new { x.OwnerId, x.PreviousHash }).IsUnique();
             a.HasQueryFilter(x => x.OwnerId == CurrentUserId);
         });
     }
