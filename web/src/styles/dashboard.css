@@ -86,3 +86,6 @@
 @media (max-width: 1100px) {
   .dash-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Team members don't see Activity (the audit log is the owner's), so the chart takes the full row */
+.dash-row--single { grid-template-columns: minmax(0, 1fr); }

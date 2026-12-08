@@ -12,16 +12,17 @@ import '../styles/dashboard.css'
 const RECENT = 5
 const ACTIVITY = 6
 
-async function loadDashboard(signal) {
+// The Activity panel reads the audit log, which only the account's owner can see (Day 45)
+async function loadDashboard(signal, owner) {
   const [stats, flow, recent, audit] = await Promise.all([
     getInMyTimeZone('/api/dashboard/stats', signal),
     getInMyTimeZone('/api/dashboard/cash-flow', signal),
     getJson(`/api/invoices?page=1&pageSize=${RECENT}`, signal),
-    getJson(`/api/audit?pageSize=${ACTIVITY}`, signal),
+    owner ? getJson(`/api/audit?pageSize=${ACTIVITY}`, signal) : null,
   ])
-  if (!stats.ok || !flow.ok || !recent.ok || !audit.ok) throw new Error('Dashboard failed to load')
+  if (!stats.ok || !flow.ok || !recent.ok || (audit && !audit.ok)) throw new Error('Dashboard failed to load')
   const now = Date.now() // worked out once, here, never while rendering
-  const activity = audit.data.items.map((e) => ({ ...e, ...describe(e), when: timeAgo(e.at, now) }))
+  const activity = audit ? audit.data.items.map((e) => ({ ...e, ...describe(e), when: timeAgo(e.at, now) })) : null
   return { stats: stats.data, flow: flow.data, recent: recent.data, activity }
 }
 
@@ -45,13 +46,15 @@ export default function Overview() {
   const first = user?.fullName?.trim().split(/\s+/)[0]
   const [result, setResult] = useState({ data: null, failed: false })
 
+  const owner = user?.role === 'Owner'
+
   useEffect(() => {
     const controller = new AbortController()
-    loadDashboard(controller.signal)
+    loadDashboard(controller.signal, owner)
       .then((data) => setResult({ data, failed: false }))
       .catch((err) => { if (err.name !== 'AbortError') setResult({ data: null, failed: true }) })
     return () => controller.abort()
-  }, [])
+  }, [owner])
 
   return (
     <>
@@ -64,7 +67,7 @@ export default function Overview() {
       </div>
 
       {result.failed && <p className="alert" role="alert">Couldn’t load your dashboard. Refresh to try again.</p>}
-      {!result.data && !result.failed && <DashboardSkeleton />}
+      {!result.data && !result.failed && <DashboardSkeleton owner={owner} />}
       {result.data && <Dashboard {...result.data} />}
     </>
   )
@@ -106,7 +109,7 @@ function Dashboard({ stats, flow, recent, activity }) {
         </div>
       </section>
 
-      <div className="dash-row">
+      <div className={activity ? 'dash-row' : 'dash-row dash-row--single'}>
         <section className="chart-card" aria-labelledby="cash-flow-title">
           <div className="card-head">
             <div className="card-title-row">
@@ -160,7 +163,7 @@ function Dashboard({ stats, flow, recent, activity }) {
           </div>
         </section>
 
-        <Activity items={activity} />
+        {activity && <Activity items={activity} />}
       </div>
 
       <section className="table-card recent" aria-labelledby="recent-title">
@@ -234,7 +237,7 @@ function Activity({ items }) {
 // Fixed heights, so the placeholder chart looks the same on every load
 const BAR_HEIGHTS = [30, 45, 38, 55, 42, 60, 48, 66, 52, 70, 58, 74]
 
-function DashboardSkeleton() {
+function DashboardSkeleton({ owner }) {
   return (
     <>
       <p className="sr-only" role="status">Loading your dashboard…</p>
@@ -248,7 +251,7 @@ function DashboardSkeleton() {
             </div>
           ))}
         </section>
-        <div className="dash-row">
+        <div className={owner ? 'dash-row' : 'dash-row dash-row--single'}>
           <section className="chart-card">
             <div className="card-head"><h2 className="card-title">Cash flow</h2></div>
             <div className="plot">
@@ -259,6 +262,7 @@ function DashboardSkeleton() {
               </div>
             </div>
           </section>
+          {owner && (
           <section className="activity-card">
             <div className="card-head"><h2 className="card-title">Activity</h2></div>
             <ul className="activity-list">
@@ -271,6 +275,7 @@ function DashboardSkeleton() {
               ))}
             </ul>
           </section>
+          )}
         </div>
         <section className="table-card recent">
           <div className="card-head recent-head"><h2 className="card-title">Recent invoices</h2></div>
