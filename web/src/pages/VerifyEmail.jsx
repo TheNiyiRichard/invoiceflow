@@ -12,6 +12,14 @@ const PROBLEMS = {
   429: 'Too many attempts. Wait a minute, then refresh this page.',
 }
 
+// One request per link, even when React runs the effect twice in development (StrictMode)
+const attempts = new Map()
+function verifyOnce(userId, code) {
+  const key = `${userId}:${code}`
+  if (!attempts.has(key)) attempts.set(key, postJson('/api/auth/verify-email', { userId, code }))
+  return attempts.get(key)
+}
+
 export default function VerifyEmail() {
   const [params] = useSearchParams()
   const userId = params.get('user') ?? ''
@@ -26,7 +34,7 @@ export default function VerifyEmail() {
   useEffect(() => {
     if (!userId || !code) return
     let cancelled = false
-    postJson('/api/auth/verify-email', { userId, code })
+    verifyOnce(userId, code)
       .then(async (res) => {
         if (cancelled) return
         if (res.ok) {

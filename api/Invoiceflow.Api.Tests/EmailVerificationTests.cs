@@ -97,4 +97,17 @@ public class EmailVerificationTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, (await u.PostAsync("/api/auth/resend-verification", null)).StatusCode);
         Assert.Equal(2, factory.Mailbox.To(email).Count); // nothing more is sent once verified
     }
+
+    [Fact]
+    public async Task Clicking_the_link_twice_at_once_still_says_verified()
+    {
+        var (browser, email) = await factory.NewAccount("vv", verified: false);
+        var (userId, code) = ApiFactory.VerificationLink(Assert.Single(factory.Mailbox.To(email)));
+
+        // Like a double click, or React StrictMode in development: the same link, twice, at the same moment
+        var both = await Task.WhenAll(Verify(userId, code), Verify(userId, code));
+
+        Assert.All(both, res => Assert.Equal(HttpStatusCode.NoContent, res.StatusCode));
+        Assert.True(await Verified(browser));
+    }
 }

@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 
 namespace Invoiceflow.Api.Controllers;
 
@@ -68,9 +69,15 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
         if (user.EmailConfirmed) return NoContent(); // an old link clicked again: already done
         if (Decode(input.Code) is not { } token) return InvalidLink();
 
-        // Identity checks it's signed, unexpired and made for this exact account
         var result = await users.ConfirmEmailAsync(user, token);
-        if (!result.Succeeded) return InvalidLink();
+        if (!result.Succeeded)
+        {
+            // The same link twice at the same moment (a double click, two tabs, or React running the page twice
+            // in development): one request verifies, the other trips Identity's concurrency check. Read the
+            // database fresh. If the account is verified now, this click succeeded too.
+            var verifiedNow = await users.Users.AsNoTracking().AnyAsync(u => u.Id == user.Id && u.EmailConfirmed);
+            return verifiedNow ? NoContent() : InvalidLink();
+        }
         await audit.WriteAsync(user.Id, "email.verified");
         return NoContent();
     }
