@@ -3,7 +3,9 @@ const money = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 const dayShort = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export const formatMoney = (amount) => money.format(amount)
+// Viewers never receive amounts: the API leaves them out (Day 46). Missing shows as "Hidden", never as $0.00.
+export const HIDDEN = 'Hidden'
+export const formatMoney = (amount) => (amount == null ? HIDDEN : money.format(amount))
 
 // The API sends dates as "2026-11-17" with no time. Reading them as UTC means
 // a timezone can never shift an invoice to the day before.
@@ -47,10 +49,11 @@ export function daysBetween(a, b) {
 }
 
 const moneyShort = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', notation: 'compact', maximumFractionDigits: 1 })
-export const formatMoneyShort = (amount) => moneyShort.format(amount)
+export const formatMoneyShort = (amount) => (amount == null ? HIDDEN : moneyShort.format(amount))
 
 // "$10,630.00" → ["$10,630", ".00"], so the cents can be drawn smaller
 export function moneyParts(amount) {
+  if (amount == null) return [HIDDEN, '']
   const parts = money.formatToParts(amount)
   const i = parts.findIndex((p) => p.type === 'decimal')
   const join = (list) => list.map((p) => p.value).join('')

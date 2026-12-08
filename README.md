@@ -29,6 +29,7 @@ Create invoices, send them with signed payment links, get paid by card, and see 
 - [ ] Security headers, CSP and rate limiting
 - [x] Password reset: single-use 1-hour links, same reply for unknown emails, signs out every session
 - [x] Session list with remote sign-out, and an email for every new device
+- [x] Viewers never receive amounts or client contact details (left out on the server, deny by default)
 
 ## Project structure
 
@@ -129,6 +130,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 43 | Nov 30 | Append-only audit log for sign-ins, changes and exports; dashboard activity |
 | 44 | Dec 1 | Tamper-evident audit log: each entry HMAC-sealed to the one before, plus a verify endpoint |
 | 45 | Dec 2 | Team invites and roles: Owner, Accountant and Viewer, enforced by server-side policies |
+| 46 | Dec 3 | Viewer masking: amounts, notes and contact details left out of their JSON, deny by default |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst

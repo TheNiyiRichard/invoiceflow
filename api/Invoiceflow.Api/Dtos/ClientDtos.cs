@@ -2,8 +2,9 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Invoiceflow.Api.Dtos;
 
-// What the API sends back
-public record ClientDto(Guid Id, string Name, string Email, string? Company, string? Address, DateTime CreatedAt);
+// What the API sends back. Viewers get the name and company, never the email or address.
+public record ClientDto([property: ViewerSafe] Guid Id, [property: ViewerSafe] string Name, string Email,
+    [property: ViewerSafe] string? Company, string? Address, [property: ViewerSafe] DateTime CreatedAt);
 
 // What the API accepts. No Id or CreatedAt, so callers can't set them.
 public class ClientInput

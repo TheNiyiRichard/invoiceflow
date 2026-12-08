@@ -79,6 +79,7 @@ function Dashboard({ stats, flow, recent, activity }) {
   const height = (v) => ({ height: `${(v / top) * 100}%` })
   const collected = flow.reduce((sum, m) => sum + m.paid, 0)
   const days = stats.averageDaysToPay
+  const masked = stats.outstanding == null // a viewer: the API left the amounts out
 
   return (
     <>
@@ -87,7 +88,9 @@ function Dashboard({ stats, flow, recent, activity }) {
           <p className="kpi-label">Outstanding<span className="kpi-count">{count(stats.outstandingCount, 'invoice')}</span></p>
           <Amount value={stats.outstanding} />
           <p className="kpi-note">
-            {stats.overdue > 0 ? <><span className="dot" aria-hidden="true" />{formatMoney(stats.overdue)} overdue</> : 'Nothing overdue'}
+            {masked
+              ? 'Amounts are hidden for your role'
+              : stats.overdue > 0 ? <><span className="dot" aria-hidden="true" />{formatMoney(stats.overdue)} overdue</> : 'Nothing overdue'}
           </p>
         </div>
         <div className="kpi">
@@ -109,6 +112,8 @@ function Dashboard({ stats, flow, recent, activity }) {
         </div>
       </section>
 
+      {/* The chart is all amounts, so viewers don't get it (and only owners get Activity) */}
+      {!masked && (
       <div className={activity ? 'dash-row' : 'dash-row dash-row--single'}>
         <section className="chart-card" aria-labelledby="cash-flow-title">
           <div className="card-head">
@@ -165,6 +170,7 @@ function Dashboard({ stats, flow, recent, activity }) {
 
         {activity && <Activity items={activity} />}
       </div>
+      )}
 
       <section className="table-card recent" aria-labelledby="recent-title">
         <div className="card-head recent-head">

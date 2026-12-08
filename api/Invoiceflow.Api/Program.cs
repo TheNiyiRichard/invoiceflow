@@ -21,6 +21,9 @@ QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 builder.Services.AddControllers();
+// Viewers: every DTO field is left out of their JSON unless it's marked [ViewerSafe] (Auth/ViewerMasking.cs)
+builder.Services.AddOptions<Microsoft.AspNetCore.Mvc.JsonOptions>()
+    .Configure<IHttpContextAccessor>((o, http) => ViewerMasking.Apply(o.JsonSerializerOptions, http));
 builder.Services.AddOpenApi();
 
 var connectionString = builder.Configuration.GetConnectionString("Default")

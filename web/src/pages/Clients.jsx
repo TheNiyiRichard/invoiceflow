@@ -73,7 +73,7 @@ export default function Clients() {
           {clients.map((c) => (
             <li key={c.id}>
               <span className="list-main">{c.name}{c.company && <span className="list-sub">{c.company}</span>}</span>
-              <span className="list-meta">{c.email}</span>
+              <span className="list-meta">{c.email ?? 'Contact details hidden'}</span>
               <span className="list-actions">
                 <button type="button" className="icon-btn" title="Edit" aria-label={`Edit ${c.name}`}
                   onClick={() => open(setEditing, c)}><PencilSimple size={16} /></button>

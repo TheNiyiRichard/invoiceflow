@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, BellRinging, CheckCircle, CloudArrowUp, FilePdf, FloppyDisk, PaperPlaneTilt, Plus, Trash, WarningCircle, X } from '@phosphor-icons/react'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { ArrowLeft, BellRinging, CheckCircle, CloudArrowUp, EyeSlash, FilePdf, FloppyDisk, PaperPlaneTilt, Plus, Trash, WarningCircle, X } from '@phosphor-icons/react'
 import { deleteJson, downloadFile, fieldErrors, getJson, postJson, putJson } from '../api.js'
 import { useAuth } from '../auth/AuthContext.js'
 import Dialog from '../components/Dialog.jsx'
 import InvoicePreview from '../components/InvoicePreview.jsx'
-import { addDays, daysBetween, formatWhen, today } from '../format.js'
+import { addDays, daysBetween, dueInfo, formatDate, formatWhen, today } from '../format.js'
 import { AMOUNT_PATTERN, formatCents, previewTotals, toHundredths } from '../money.js'
 import '../styles/invoices.css'
 import '../styles/editor.css'
@@ -87,6 +87,7 @@ export default function InvoiceEditorPage() {
 
 // Loads your clients (and the invoice, when editing), then hands over to the form
 function InvoiceLoader({ id }) {
+  const { user } = useAuth()
   const isNew = id === undefined
   const [clients, setClients] = useState(null)
   const [invoice, setInvoice] = useState(null)
@@ -122,6 +123,8 @@ function InvoiceLoader({ id }) {
   if (loadError) return <p className="alert" role="alert">Couldn’t load this invoice. Refresh to try again.</p>
   if (!clients || (!isNew && !invoice)) return <EditorSkeleton />
 
+  // Viewers only read. The API never sent them the amounts, so they get a read-only page, not the editor.
+  if (user?.role === 'Viewer') return isNew ? <Navigate to="/invoices" replace /> : <InvoiceView invoice={invoice} />
   return <InvoiceForm clients={clients} initial={invoice} onGone={() => setLoadError('notfound')} />
 }
 
@@ -662,6 +665,49 @@ function EditorSkeleton() {
           <p className="preview-label">Live preview</p>
           <Skeleton h={460} className="skeleton--sheet" />
         </aside>
+      </div>
+    </>
+  )
+}
+
+// What a Viewer sees instead of the editor. The API never sent them amounts, notes or the client's contact
+// details, so there's nothing to hide here: those values aren't in the browser at all.
+function InvoiceView({ invoice }) {
+  const due = dueInfo(invoice.dueDate, invoice.status)
+  return (
+    <>
+      <Link className="view-back" to="/invoices"><ArrowLeft size={14} />Invoices</Link>
+      <div className="page-head">
+        <h1 className="page-title">{invoice.number}</h1>
+        <span className={`pill pill--${invoice.status.toLowerCase()}`}>{invoice.status}</span>
+      </div>
+      <dl className="view-meta">
+        <div><dt>Billed to</dt><dd>{invoice.clientName}</dd></div>
+        <div><dt>Issued</dt><dd>{formatDate(invoice.issueDate)}</dd></div>
+        <div><dt>Due</dt><dd className={due.className}>{due.text}</dd></div>
+      </dl>
+      <p className="view-notice"><EyeSlash size={16} aria-hidden="true" />You can view this invoice. Amounts, notes and client contact details are hidden for your role.</p>
+      <div className="table-card">
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Description</th>
+                <th scope="col" className="num">Qty</th>
+                <th scope="col" className="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoice.lineItems.map((li) => (
+                <tr key={li.id}>
+                  <td>{li.description}</td>
+                  <td className="num mono">{li.quantity}</td>
+                  <td className="num muted">Hidden</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </>
   )

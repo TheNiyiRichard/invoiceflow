@@ -28,6 +28,7 @@ public class LoginInput
 }
 
 // Role and AccountName: where this person is working. AccountName is null in their own account.
+[ViewerSafe]
 public record MeDto(string Email, string FullName, string? BusinessName, bool EmailConfirmed, bool TwoFactorEnabled,
     int RecoveryCodesLeft, string Role, string? AccountName);
 
@@ -74,8 +75,10 @@ public class TwoFactorCodeInput
 }
 
 // The secret, shown once while setting up: as a QR code (the URI) and as text to type in
+[ViewerSafe]
 public record TwoFactorSetupDto(string SharedKey, string AuthenticatorUri);
 // After a correct password, when the account also needs a code. (Signed in straight away = 204, no body.)
+[ViewerSafe]
 public record LoginStepDto(bool TwoFactorRequired);
 
 public class TwoFactorLoginInput : TwoFactorCodeInput
@@ -84,6 +87,7 @@ public class TwoFactorLoginInput : TwoFactorCodeInput
 }
 
 // Shown once, right after they're made
+[ViewerSafe]
 public record RecoveryCodesDto(IReadOnlyList<string> Codes);
 
 // A recovery code ("ABCDE-FGHJK"), or, when turning 2FA off, the 6-digit code from the app
@@ -93,4 +97,5 @@ public class RecoveryCodeInput
     public string Code { get; set; } = "";
 }
 
+[ViewerSafe]
 public record SessionDto(Guid Id, string Device, string? IpAddress, DateTime SignedInAt, DateTime LastActiveAt, bool Current);

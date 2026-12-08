@@ -45,7 +45,9 @@ export default function Payments() {
       {data && (
         <p className="page-lede">
           {data.countThisMonth > 0
-            ? <>Collected in {month}: <strong>{formatMoney(data.collectedThisMonth)}</strong> from {data.countThisMonth} {data.countThisMonth === 1 ? 'payment' : 'payments'}.</>
+            ? data.collectedThisMonth == null
+              ? <>{data.countThisMonth} {data.countThisMonth === 1 ? 'payment' : 'payments'} in {month}. Amounts are hidden for your role.</>
+              : <>Collected in {month}: <strong>{formatMoney(data.collectedThisMonth)}</strong> from {data.countThisMonth} {data.countThisMonth === 1 ? 'payment' : 'payments'}.</>
             : <>Nothing collected in {month} yet.</>}
         </p>
       )}
@@ -93,7 +95,10 @@ export default function Payments() {
                     </td>
                     <td className="num mono amount">{formatMoney(p.amount)}</td>
                     <td className="mono inv-number">
-                      {p.stripeReference ?? <span className="muted" title="Marked paid without a card payment">—</span>}
+                      {/* undefined = left out for a viewer; null = marked paid by hand */}
+                      {p.stripeReference === undefined
+                        ? <span className="muted">Hidden</span>
+                        : p.stripeReference ?? <span className="muted" title="Marked paid without a card payment">—</span>}
                     </td>
                   </tr>
                 ))}
