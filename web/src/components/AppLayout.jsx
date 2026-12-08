@@ -71,7 +71,7 @@ export default function AppLayout() {
           <span className="avatar" aria-hidden="true">{initials(name)}</span>
           <div className="user-text">
             <span className="user-name">{name}</span>
-            <span className="user-email">{user?.email}</span>
+            <span className="user-email">{user?.accountName ? `${user.role} · ${user.accountName}` : user?.email}</span>
           </div>
           <button type="button" className="icon-btn" aria-label="Sign out" title="Sign out" onClick={signOut}><SignOut size={17} /></button>
         </div>

@@ -1,5 +1,6 @@
 using Invoiceflow.Api.Models;
 using System.Globalization;
+using Invoiceflow.Api.Auth;
 
 namespace Invoiceflow.Api.Mail;
 
@@ -7,6 +8,7 @@ namespace Invoiceflow.Api.Mail;
 public static class AccountEmail
 {
     public const int LinkHours = 24;
+    public const int InviteDays = 7;
 
     public static EmailMessage Verify(ApplicationUser user, string link)
     {
@@ -77,6 +79,32 @@ public static class AccountEmail
         return new EmailMessage(user.Email!, InvoiceEmail.OneLine(user.FullName), "New sign-in to Invoiceflow", html, text);
     }
 
+    // To someone who may not have an account yet, so no first name: who invited them, to what, and as what
+    public static EmailMessage Invite(string to, string inviter, string account, string role, string link)
+    {
+        var (asWhat, canDo) = role == TeamRoles.Accountant
+            ? ("an accountant", "create, send and download invoices, and manage clients")
+            : ("a viewer", "see invoices, clients and payments, without changing anything");
+        var who = InvoiceEmail.OneLine(inviter);
+        var where = InvoiceEmail.OneLine(account);
+
+        var html = InvoiceEmail.Page("Invoiceflow", $"Join {InvoiceEmail.H(where)} on Invoiceflow",
+            InvoiceEmail.P($"{InvoiceEmail.H(who)} invited you to join <strong>{InvoiceEmail.H(where)}</strong> as {asWhat}. You’ll be able to {canDo}.") +
+            InvoiceEmail.P("To accept, sign in with this email address (or create an account with it first), then open the link."),
+            link, "Accept invite",
+            $"This link works once, for {InviteDays} days, and only for {InvoiceEmail.H(to)}. If you weren’t expecting it, ignore this email and nothing will happen.");
+
+        var text = $"""
+            {who} invited you to join {where} on Invoiceflow as {asWhat}. You'll be able to {canDo}.
+
+            To accept, sign in with this email address (or create an account with it first), then open this link:
+            {link}
+
+            This link works once, for {InviteDays} days, and only for {to}. If you weren't expecting it, ignore this email and nothing will happen.
+            """;
+
+        return new EmailMessage(to, "", $"{who} invited you to {where} on Invoiceflow", html, text);
+    }
     static string FirstName(ApplicationUser user) =>
         user.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "there";
 }

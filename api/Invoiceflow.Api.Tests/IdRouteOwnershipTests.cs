@@ -20,6 +20,9 @@ public class IdRouteOwnershipTests(ApiFactory factory)
         var aClient = await a.AddClient("Owned by A");
         var aInvoice = await a.AddInvoice(aClient.Id);
         var bClient = await b.AddClient("Owned by B"); // so B's request bodies are otherwise valid
+        var invite = await a.PostAsJsonAsync("/api/team/invites", new { email = $"invitee-{Guid.NewGuid():N}@example.com", role = "Viewer" });
+        Assert.Equal(HttpStatusCode.Created, invite.StatusCode);
+        var aMember = (await invite.Content.ReadFromJsonAsync<TeamMemberDto>())!;
 
         var aSession = (await a.GetFromJsonAsync<List<SessionDto>>("/api/auth/sessions"))!.Single(s => s.Current);
         // Route prefix → A's record, plus a body that would be valid if B owned it
@@ -28,6 +31,7 @@ public class IdRouteOwnershipTests(ApiFactory factory)
             ["/api/clients/"] = (aClient.Id, new { name = "Hacked by B", email = "hacked@example.com" }),
             ["/api/invoices/"] = (aInvoice.Id, TestApi.InvoiceBody(bClient.Id, "Hacked by B")),
             ["/api/auth/sessions/"] = (aSession.Id, new { }),
+            ["/api/team/"] = (aMember.Id, new { role = "Accountant" }),
         };
 
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -69,6 +73,9 @@ public class IdRouteOwnershipTests(ApiFactory factory)
         Assert.Equal(aClient.Id, invoice!.ClientId);
         Assert.Equal("Design work", invoice.LineItems.Single().Description);
         // B's attempt didn't sign A out
+        // A's invite is still there, with the role A chose
+        var team = await a.GetFromJsonAsync<List<TeamMemberDto>>("/api/team");
+        Assert.Equal("Viewer", team!.Single(m => m.Id == aMember.Id).Role);
         Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/api/auth/me")).StatusCode);
     }
 }

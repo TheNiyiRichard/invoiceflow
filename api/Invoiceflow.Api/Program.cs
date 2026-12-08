@@ -46,10 +46,14 @@ builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
 builder.Services.AddAuthorization(o =>
 {
     o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
-    // Emailing someone else (invoices, reminders) also needs a verified email address
+    // Emailing someone else (invoices, reminders, invites) also needs a verified email address
     o.AddPolicy(VerifiedEmailRequirement.Policy, p => p.RequireAuthenticatedUser().AddRequirements(new VerifiedEmailRequirement()));
+    // Team roles: reading needs only sign-in, changes need Owner or Accountant, the team and audit log need Owner
+    o.AddPolicy(TeamPolicies.CanEdit, p => p.RequireAuthenticatedUser().AddRequirements(new TeamRoleRequirement(TeamRoles.Owner, TeamRoles.Accountant)));
+    o.AddPolicy(TeamPolicies.Owner, p => p.RequireAuthenticatedUser().AddRequirements(new TeamRoleRequirement(TeamRoles.Owner)));
 });
 builder.Services.AddScoped<IAuthorizationHandler, VerifiedEmailHandler>();
+builder.Services.AddSingleton<IAuthorizationHandler, TeamRoleHandler>();
 
 builder.Services.AddIdentityCore<ApplicationUser>(o =>
 {
@@ -70,6 +74,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(o =>
     o.Tokens.AuthenticatorTokenProvider = OneTimeAuthenticatorTokenProvider.Provider;
 })
     .AddEntityFrameworkStores<AppDbContext>()
+    .AddClaimsPrincipalFactory<TeamClaimsFactory>() // + which account you work in, and your role there
     .AddPasswordValidator<CommonPasswordValidator>()
     .AddSignInManager<AppSignInManager>() // Identity's sign-in + a session per browser
     .AddDefaultTokenProviders() // email verification links (24 hours)

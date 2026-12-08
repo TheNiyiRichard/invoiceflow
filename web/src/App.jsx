@@ -14,6 +14,7 @@ import VerifyEmail from './pages/VerifyEmail.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
 import Security from './pages/Security.jsx'
+import JoinTeam from './pages/JoinTeam.jsx'
 
 export default function App() {
   return (
@@ -31,6 +32,8 @@ export default function App() {
               <Route path="/payments" element={<Payments />} />
               <Route path="/security" element={<Security />} />
             </Route>
+          {/* Signed in, but outside the app shell: a one-off decision page */}
+          <Route path="/join" element={<JoinTeam />} />
           </Route>
           <Route element={<GuestRoute />}>
             <Route path="/sign-in" element={<SignIn />} />

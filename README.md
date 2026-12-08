@@ -24,7 +24,7 @@ Create invoices, send them with signed payment links, get paid by card, and see 
 - [x] Verified Stripe webhooks
 - [x] Email verification before an account can send invoices
 - [x] Tamper-evident audit log
-- [ ] Role-based access (Owner, Accountant, Viewer)
+- [x] Role-based access (Owner, Accountant, Viewer)
 - [ ] Encryption of sensitive fields at rest
 - [ ] Security headers, CSP and rate limiting
 - [x] Password reset: single-use 1-hour links, same reply for unknown emails, signs out every session
@@ -128,6 +128,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 42 | Nov 29 | Week 6 review: end-to-end sign-in test, Payments page |
 | 43 | Nov 30 | Append-only audit log for sign-ins, changes and exports; dashboard activity |
 | 44 | Dec 1 | Tamper-evident audit log: each entry HMAC-sealed to the one before, plus a verify endpoint |
+| 45 | Dec 2 | Team invites and roles: Owner, Accountant and Viewer, enforced by server-side policies |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst

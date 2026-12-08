@@ -40,8 +40,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         // "Testing", not "Development": no user-secrets (so no dev connection string) and no Swagger
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", ConnectionString);
-        // All test classes share one sign-in limiter, and Week 6 signs in a lot. The real app keeps 10 a minute.
-        builder.UseSetting("RateLimits:AuthPerMinute", "300");
+        // All test classes share one sign-in limiter, and Weeks 6–7 sign in a lot. The real app keeps 10 a minute.
+        builder.UseSetting("RateLimits:AuthPerMinute", "600");
         // Re-check sessions on every request, so tests can see a reset sign everyone out straight away
         builder.UseSetting("Auth:SessionRecheckSeconds", "0");
         // A fresh signing key every run. Tests never see the real one.

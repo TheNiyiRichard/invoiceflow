@@ -9,16 +9,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Invoiceflow.Api.Controllers;
 
+// Anyone on the account can read. Changes need the Owner or an Accountant.
 [ApiController]
 [Authorize]
 [Route("api/clients")]
 public class ClientsController(AppDbContext db, CurrentUser currentUser, AuditLog audit) : ControllerBase
 {
-    // [Authorize] guarantees someone is signed in, so this is never null here
-    string UserId => currentUser.Id!;
+    // The account being worked in: your own, or the one you joined. [Authorize] means it's never null here.
+    string AccountId => currentUser.AccountId!;
 
-    // Every query starts here: only the signed-in user's clients
-    IQueryable<Client> MyClients => db.Clients.Where(c => c.OwnerId == UserId);
+    // Every query starts here: only this account's clients
+    IQueryable<Client> MyClients => db.Clients.Where(c => c.OwnerId == AccountId);
 
     [HttpGet]
     public async Task<List<ClientDto>> GetAll() =>
@@ -35,28 +36,31 @@ public class ClientsController(AppDbContext db, CurrentUser currentUser, AuditLo
     }
 
     [HttpPost]
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     public async Task<ActionResult<ClientDto>> Create(ClientInput input)
     {
-        var client = new Client { Id = Guid.NewGuid(), OwnerId = UserId };
+        var client = new Client { Id = Guid.NewGuid(), OwnerId = AccountId };
         Apply(client, input);
         db.Clients.Add(client);
         await db.SaveChangesAsync();
-        await audit.WriteAsync(UserId, "client.created", client.Name, client.Id);
+        await audit.WriteAsync(AccountId, "client.created", client.Name, client.Id);
         return CreatedAtAction(nameof(GetOne), new { id = client.Id }, ToDto(client));
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     public async Task<ActionResult<ClientDto>> Update(Guid id, ClientInput input)
     {
         var client = await MyClients.FirstOrDefaultAsync(c => c.Id == id);
         if (client is null) return NotFound();
         Apply(client, input);
         await db.SaveChangesAsync();
-        await audit.WriteAsync(UserId, "client.updated", client.Name, client.Id);
+        await audit.WriteAsync(AccountId, "client.updated", client.Name, client.Id);
         return ToDto(client);
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     public async Task<IActionResult> Delete(Guid id)
     {
         var client = await MyClients.FirstOrDefaultAsync(c => c.Id == id);
@@ -68,7 +72,7 @@ public class ClientsController(AppDbContext db, CurrentUser currentUser, AuditLo
 
         db.Clients.Remove(client);
         await db.SaveChangesAsync();
-        await audit.WriteAsync(UserId, "client.deleted", client.Name, client.Id);
+        await audit.WriteAsync(AccountId, "client.deleted", client.Name, client.Id);
         return NoContent();
     }
 

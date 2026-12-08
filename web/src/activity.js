@@ -1,6 +1,6 @@
 import {
   ArrowDownLeft, BellRinging, DownloadSimple, EnvelopeSimple, Eye, FilePlus, Key, LinkSimple, LockKey,
-  NotePencil, PaperPlaneTilt, ShieldCheck, ShieldWarning, SignIn, SignOut, Trash, UserPlus, WarningCircle,
+  NotePencil, PaperPlaneTilt, ShieldCheck, ShieldWarning, SignIn, SignOut, Trash, UserPlus, UsersThree, WarningCircle,
 } from '@phosphor-icons/react'
 
 // The server stores fixed codes ("invoice.sent"). Only this file turns them into words.
@@ -36,10 +36,17 @@ const ACTIONS = {
   'invoice.paid': { Icon: ArrowDownLeft, text: (t) => `${t} paid by card` },
   'invoice.pdf_downloaded': { Icon: DownloadSimple, text: (t) => `Downloaded ${t} as a PDF` },
   'payment_link.created': { Icon: LinkSimple, text: (t) => `Payment link made for ${t}` },
+  'team.invited': { Icon: UserPlus, text: (t) => `Invited a team member as ${t}`, tone: 'sec' },
+  'team.joined': { Icon: UsersThree, text: (t) => `${t} joined the team`, tone: 'sec' },
+  'team.role_changed': { Icon: UsersThree, text: (t) => `Changed a role: ${t}`, tone: 'sec' },
+  'team.removed': { Icon: Trash, text: (t) => `Removed ${t} from the team`, tone: 'sec' },
+  'team.left': { Icon: SignOut, text: (t) => `${t} left the team`, tone: 'sec' },
 }
 const UNKNOWN = { Icon: NotePencil, text: () => 'Account activity' }
 
 export function describe(entry) {
   const a = ACTIONS[entry.action] ?? UNKNOWN
-  return { Icon: a.Icon, text: a.text(entry.target ?? ''), tone: a.tone ?? null }
+  // Done by someone on the team rather than the owner (team.* entries already name them)
+  const by = entry.actor === 'member' && !entry.action.startsWith('team.') ? ' · by a team member' : ''
+  return { Icon: a.Icon, text: a.text(entry.target ?? '') + by, tone: a.tone ?? null }
 }

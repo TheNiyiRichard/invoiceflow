@@ -23,10 +23,11 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
     const int MaxPageSize = 50;
     const int MaxNumberAttempts = 5;
 
-    string UserId => currentUser.Id!;
+    // The account being worked in: your own, or the one you joined as a team member
+    string AccountId => currentUser.AccountId!;
 
     // Every query starts here: only the signed-in user's invoices
-    IQueryable<Invoice> MyInvoices => db.Invoices.Where(i => i.OwnerId == UserId);
+    IQueryable<Invoice> MyInvoices => db.Invoices.Where(i => i.OwnerId == AccountId);
 
     [HttpGet]
     public async Task<PagedResult<InvoiceSummaryDto>> GetAll(InvoiceStatus? status, int page = 1, int pageSize = 20)
@@ -58,6 +59,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
     }
 
     // GET /api/invoices/{id}/pdf: built on the server from the saved invoice, never from what the browser shows
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     [HttpGet("{id:guid}/pdf")]
     public async Task<IActionResult> Pdf(Guid id)
     {
@@ -71,12 +73,13 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
         // The file name comes from the server's own number, never from typed text like a client's name
         var number = InvoiceMath.FormatNumber(invoice.Number);
         var pdf = InvoicePdf.Render(invoice, await SenderAsync());
-        await audit.WriteAsync(UserId, "invoice.pdf_downloaded", number, invoice.Id); // an export: who took a copy, and when
+        await audit.WriteAsync(AccountId, "invoice.pdf_downloaded", number, invoice.Id); // an export: who took a copy, and when
         return File(pdf, "application/pdf", $"{number}.pdf");
     }
 
     // POST /api/invoices/{id}/payment-link: a signed link the client can pay with, valid for 30 days.
     // Nothing is saved. Each call signs a fresh link, and older ones keep working until they expire.
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     [HttpPost("{id:guid}/payment-link")]
     public async Task<ActionResult<PaymentLinkDto>> PaymentLink(Guid id)
     {
@@ -88,7 +91,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
             return Problem(statusCode: StatusCodes.Status409Conflict,
                 title: invoice.Status == InvoiceStatus.Draft ? "Send the invoice before sharing a payment link." : "This invoice is already paid.");
 
-        await audit.WriteAsync(UserId, "payment_link.created", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
+        await audit.WriteAsync(AccountId, "payment_link.created", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         var (url, expiresAt) = links.CreateLink(invoice.Id);
         return new PaymentLinkDto(url, expiresAt);
     }
@@ -97,6 +100,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
     [Authorize(Policy = VerifiedEmailRequirement.Policy)]
     // POST /api/invoices/{id}/send: emails the client the PDF and a signed payment link. From then on it's locked.
     // Limited per user, so nobody can use Invoiceflow to spam people.
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     [HttpPost("{id:guid}/send")]
     [EnableRateLimiting("send")]
     public async Task<ActionResult<InvoiceDto>> Send(Guid id)
@@ -134,7 +138,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
             return Problem(statusCode: StatusCodes.Status502BadGateway, title: "Couldn't send the email. The invoice is still a draft.");
         }
 
-        await audit.WriteAsync(UserId, "invoice.sent", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
+        await audit.WriteAsync(AccountId, "invoice.sent", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return ToDto(invoice);
     }
 
@@ -144,6 +148,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
     [Authorize(Policy = VerifiedEmailRequirement.Policy)]
     // POST /api/invoices/{id}/remind: emails the client again, with the PDF and a freshly signed 30-day link.
     // One per invoice per day, on top of the per-user send limit, so nobody can flood a client's inbox.
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     [HttpPost("{id:guid}/remind")]
     [EnableRateLimiting("send")]
     public async Task<ActionResult<InvoiceDto>> Remind(Guid id)
@@ -183,10 +188,11 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
         }
 
         invoice.LastRemindedAt = now;
-        await audit.WriteAsync(UserId, "invoice.reminded", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
+        await audit.WriteAsync(AccountId, "invoice.reminded", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return ToDto(invoice);
     }
 
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     [HttpPost]
     public async Task<ActionResult<InvoiceDto>> Create(InvoiceInput input)
     {
@@ -194,14 +200,15 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
         if (client is null) return ValidationProblem(ModelState);
 
         // Starts as Draft. The GST rate shown now is replaced with the current rate when it's sent.
-        var invoice = new Invoice { OwnerId = UserId, Client = client, TaxRate = InvoiceMath.GstRate };
+        var invoice = new Invoice { OwnerId = AccountId, Client = client, TaxRate = InvoiceMath.GstRate };
         Apply(invoice, input);
         db.Invoices.Add(invoice);
         await SaveWithNextNumber(invoice);
-        await audit.WriteAsync(UserId, "invoice.created", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
+        await audit.WriteAsync(AccountId, "invoice.created", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return CreatedAtAction(nameof(GetOne), new { id = invoice.Id }, ToDto(invoice));
     }
 
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<InvoiceDto>> Update(Guid id, InvoiceInput input)
     {
@@ -220,10 +227,11 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
         invoice.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         // Autosave: one "edited" entry per 10 minutes of editing, not one per pause
-        await audit.EditedAsync(UserId, "invoice.updated", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
+        await audit.EditedAsync(AccountId, "invoice.updated", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return ToDto(invoice);
     }
 
+    [Authorize(Policy = TeamPolicies.CanEdit)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
@@ -237,12 +245,12 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
 
         db.Invoices.Remove(invoice); // its line items go too (cascade)
         await db.SaveChangesAsync();
-        await audit.WriteAsync(UserId, "invoice.deleted", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
+        await audit.WriteAsync(AccountId, "invoice.deleted", InvoiceMath.FormatNumber(invoice.Number), invoice.Id);
         return NoContent();
     }
 
     // Who the invoice is from (shared with the Stripe webhook, see Mail/Senders.cs)
-    Task<InvoicePdf.Sender> SenderAsync() => db.SenderAsync(UserId);
+    Task<InvoicePdf.Sender> SenderAsync() => db.SenderAsync(AccountId);
 
     // Checks attributes can't do. Returns the client, or null with errors in ModelState.
     async Task<Client?> CheckInput(InvoiceInput input)
@@ -257,7 +265,7 @@ public class InvoicesController(AppDbContext db, CurrentUser currentUser, Paymen
 
         // The client must be YOURS. Otherwise anyone could put another user's client on an invoice.
         // Same message whether it doesn't exist or isn't yours, so nothing leaks.
-        var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == input.ClientId && c.OwnerId == UserId);
+        var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == input.ClientId && c.OwnerId == AccountId);
         if (client is null)
             ModelState.AddModelError(nameof(input.ClientId), "Choose one of your clients.");
 

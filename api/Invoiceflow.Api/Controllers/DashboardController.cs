@@ -17,10 +17,10 @@ public class DashboardController(AppDbContext db, CurrentUser currentUser) : Con
     const int DaysToPayWindow = 90;
     const int CashFlowMonths = 12; // fixed on purpose: nobody can ask for a 50-year report
 
-    string UserId => currentUser.Id!;
+    string AccountId => currentUser.AccountId!;
 
     // Every query starts here: only the signed-in user's invoices
-    IQueryable<Invoice> MyInvoices => db.Invoices.AsNoTracking().Where(i => i.OwnerId == UserId);
+    IQueryable<Invoice> MyInvoices => db.Invoices.AsNoTracking().Where(i => i.OwnerId == AccountId);
 
     // GET /api/dashboard/stats?timeZone=America/Toronto
     [HttpGet("stats")]

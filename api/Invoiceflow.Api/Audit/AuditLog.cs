@@ -1,3 +1,4 @@
+using Invoiceflow.Api.Auth;
 using Invoiceflow.Api.Data;
 using Invoiceflow.Api.Models;
 using Microsoft.Data.SqlClient;
@@ -9,9 +10,10 @@ namespace Invoiceflow.Api.Audit;
 // the app refuses to change or delete them (AppDbContext), and so does the database (a trigger).
 // Each one is sealed to the one before it (AuditChain), so changes made around both locks still show.
 // Only codes, labels and ids go in: never a password, a code, a token, an email address or an amount.
-public class AuditLog(AppDbContext db, AuditChain chain, IHttpContextAccessor http, TimeProvider clock)
+public class AuditLog(AppDbContext db, AuditChain chain, CurrentUser currentUser, IHttpContextAccessor http, TimeProvider clock)
 {
-    public const string User = "user";     // the account holder, signed in (team members join on Day 45)
+    public const string User = "user";     // the account's owner, signed in
+    public const string Member = "member"; // someone on the owner's team, signed in (ActorId says who)
     public const string Client = "client"; // their client, through a signed payment link
     public const string Stripe = "stripe"; // a verified Stripe webhook
 
@@ -23,6 +25,11 @@ public class AuditLog(AppDbContext db, AuditChain chain, IHttpContextAccessor ht
     {
         var at = clock.GetUtcNow().UtcDateTime;
         var ip = actor == Stripe ? null : IpOf(http.HttpContext); // Stripe's servers aren't anyone's location
+
+        // Working in this account as a team member, not as its owner: record the teammate, not the owner
+        var signedIn = currentUser.Id;
+        if (actor == User && signedIn is not null && signedIn != ownerId && currentUser.AccountId == ownerId) actor = Member;
+        var actorId = actor switch { User => ownerId, Member => signedIn, _ => null };
 
         for (var attempt = 1; ; attempt++)
         {
@@ -36,7 +43,7 @@ public class AuditLog(AppDbContext db, AuditChain chain, IHttpContextAccessor ht
             var entry = new AuditEntry
             {
                 OwnerId = ownerId,
-                ActorId = actor == User ? ownerId : null,
+                ActorId = actorId,
                 Actor = actor,
                 Action = action,
                 Target = target is { Length: > 200 } ? target[..200] : target,

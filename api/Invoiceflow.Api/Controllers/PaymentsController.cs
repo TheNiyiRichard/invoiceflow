@@ -15,12 +15,12 @@ public class PaymentsController(AppDbContext db, CurrentUser currentUser) : Cont
 {
     const int MaxPageSize = 50;
 
-    string UserId => currentUser.Id!;
+    string AccountId => currentUser.AccountId!;
 
     // Every query starts here: only the signed-in user's paid invoices.
     // The owner check is written out even though the query filter also applies: two locks, not one.
     IQueryable<Invoice> MyPayments => db.Invoices.AsNoTracking()
-        .Where(i => i.OwnerId == UserId && i.Status == InvoiceStatus.Paid && i.PaidAt != null);
+        .Where(i => i.OwnerId == AccountId && i.Status == InvoiceStatus.Paid && i.PaidAt != null);
 
     // GET /api/payments?timeZone=America/Toronto&page=1&pageSize=20
     [HttpGet]

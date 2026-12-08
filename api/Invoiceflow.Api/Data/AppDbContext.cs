@@ -14,9 +14,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
 
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
 
-    // Read fresh on every query, so each request only sees its own user's rows
-    string? CurrentUserId => currentUser.Id;
+    // Read fresh on every query, so each request only sees the rows of the account it's working in:
+    // the signed-in user's own, or the one they joined as a team member
+    string? CurrentAccountId => currentUser.AccountId;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,7 +43,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
                 .OnDelete(DeleteBehavior.Cascade);
 
             // Safety net: even a query that forgets to filter only sees the signed-in user's clients
-            c.HasQueryFilter(x => x.OwnerId == CurrentUserId);
+            c.HasQueryFilter(x => x.OwnerId == CurrentAccountId);
         });
 
         modelBuilder.Entity<Invoice>(i =>
@@ -71,7 +73,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
             i.HasIndex(x => x.StripePaymentIntentId).IsUnique(); 
             
             // Same safety net as clients, from day one
-            i.HasQueryFilter(x => x.OwnerId == CurrentUserId);
+            i.HasQueryFilter(x => x.OwnerId == CurrentAccountId);
         });
 
         modelBuilder.Entity<LineItem>(li =>
@@ -85,7 +87,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
                 .OnDelete(DeleteBehavior.Cascade);
 
             // Line items have no owner column, so they follow their invoice's owner
-            li.HasQueryFilter(x => x.Invoice.OwnerId == CurrentUserId);
+            li.HasQueryFilter(x => x.Invoice.OwnerId == CurrentAccountId);
         });
 
         modelBuilder.Entity<RecoveryCode>(r =>
@@ -124,7 +126,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
             a.Property(x => x.PreviousHash).HasMaxLength(64).IsUnicode(false).IsRequired();
             a.Property(x => x.Hash).HasMaxLength(64).IsUnicode(false).IsRequired();
             a.HasIndex(x => new { x.OwnerId, x.PreviousHash }).IsUnique();
-            a.HasQueryFilter(x => x.OwnerId == CurrentUserId);
+            a.HasQueryFilter(x => x.OwnerId == CurrentAccountId);
+        });
+
+        // No query filter on purpose: sign-in reads this before anyone is signed in, so every query names its account
+        modelBuilder.Entity<TeamMember>(m =>
+        {
+            m.Property(x => x.Email).HasMaxLength(254).IsRequired();
+            m.Property(x => x.Role).HasMaxLength(20).IsRequired();
+            m.Property(x => x.InviteHash).HasMaxLength(64).IsUnicode(false);
+            m.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+            // NoAction: SQL Server allows only one cascade path from AspNetUsers to a table
+            m.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+            m.HasIndex(x => new { x.AccountId, x.Email }).IsUnique();                         // one invite per person per team
+            m.HasIndex(x => x.UserId).IsUnique().HasFilter("[UserId] IS NOT NULL");         // one team per person
+            m.HasIndex(x => x.InviteHash).IsUnique().HasFilter("[InviteHash] IS NOT NULL");
         });
     }
 

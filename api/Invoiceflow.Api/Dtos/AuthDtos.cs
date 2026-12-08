@@ -27,7 +27,9 @@ public class LoginInput
     public string Password { get; set; } = "";
 }
 
-public record MeDto(string Email, string FullName, string? BusinessName, bool EmailConfirmed, bool TwoFactorEnabled, int RecoveryCodesLeft);
+// Role and AccountName: where this person is working. AccountName is null in their own account.
+public record MeDto(string Email, string FullName, string? BusinessName, bool EmailConfirmed, bool TwoFactorEnabled,
+    int RecoveryCodesLeft, string Role, string? AccountName);
 
 public class VerifyEmailInput
 {

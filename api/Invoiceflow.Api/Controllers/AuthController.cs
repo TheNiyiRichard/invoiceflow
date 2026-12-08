@@ -226,12 +226,19 @@ public class AuthController(UserManager<ApplicationUser> users, SignInManager<Ap
 
     [Authorize]
     [HttpGet("me")]
-    public async Task<ActionResult<MeDto>> Me()
+    public async Task<ActionResult<MeDto>> Me([FromServices] CurrentUser current)
     {
         var user = await users.GetUserAsync(User);
         if (user is null) return Unauthorized();
         var codesLeft = user.TwoFactorEnabled ? await recoveryCodes.RemainingAsync(user.Id) : 0;
-        return new MeDto(user.Email!, user.FullName, user.BusinessName, user.EmailConfirmed, user.TwoFactorEnabled, codesLeft);
+
+        // Working in someone else's account as a team member: whose, so the app can say so
+        string? accountName = null;
+        if (current.AccountId is { } accountId && accountId != user.Id && await users.FindByIdAsync(accountId) is { } owner)
+            accountName = string.IsNullOrWhiteSpace(owner.BusinessName) ? owner.FullName : owner.BusinessName;
+
+        return new MeDto(user.Email!, user.FullName, user.BusinessName, user.EmailConfirmed, user.TwoFactorEnabled, codesLeft,
+            current.Role, accountName);
     }
 
     // Links carry a signed token made for this account. They're never logged.
