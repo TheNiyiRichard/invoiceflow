@@ -135,6 +135,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 45 | Dec 2 | Team invites and roles: Owner, Accountant and Viewer, enforced by server-side policies |
 | 46 | Dec 3 | Viewer masking: amounts, notes and contact details left out of their JSON, deny by default |
 | 47 | Dec 4 | AES-GCM encryption for client contact details and 2FA secrets; security headers and a CSP |
+| 48 | Dec 5 | Security centre: audit log with chain check and safe CSV export, team management, role-aware buttons |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst

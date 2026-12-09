@@ -11,7 +11,7 @@ export default function InvoicePreview({ sender, client, number, issueDate, dueD
           <span className="sheet-mark" aria-hidden="true">{initials(sender.name)}</span>
           <div className="sheet-from-text">
             <p className="sheet-strong">{sender.name}</p>
-            <p className="sheet-muted">{sender.email}</p>
+            {sender.email && <p className="sheet-muted">{sender.email}</p>}
           </div>
         </div>
         <div className="sheet-title">

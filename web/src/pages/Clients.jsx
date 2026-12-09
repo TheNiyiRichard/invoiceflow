@@ -7,14 +7,18 @@ import TextField from '../components/TextField.jsx'
 import '../styles/invoices.css'
 import '../styles/clients.css'
 import Skeleton from '../components/Skeleton.jsx'
+import { useAuth } from '../auth/AuthContext.js'
+import { canEdit } from '../auth/roles.js'
 
 const byName = (a, b) => a.name.localeCompare(b.name)
 
 export default function Clients() {
   const { state } = useLocation()
+  const { user } = useAuth()
+  const editor = canEdit(user)
   const [clients, setClients] = useState(null)
   const [failed, setFailed] = useState(false)
-  const [editing, setEditing] = useState(state?.add ? 'new' : null) // 'new', the client being edited, or null
+  const [editing, setEditing] = useState(state?.add && editor ? 'new' : null) // 'new', the client being edited, or null
   const [deleting, setDeleting] = useState(null) // the client being deleted, or null
   const [notice, setNotice] = useState('')
 
@@ -48,7 +52,7 @@ export default function Clients() {
       <div className="page-head">
         <h1 className="page-title">Clients</h1>
         {clients && <span className="page-count">{clients.length} total</span>}
-        <button type="button" className="page-action" onClick={() => open(setEditing, 'new')}><Plus size={16} />Add client</button>
+        {editor && <button type="button" className="page-action" onClick={() => open(setEditing, 'new')}><Plus size={16} />Add client</button>}
       </div>
       <p className="page-lede">Only the clients you added. No other account can see them.</p>
 
@@ -67,19 +71,21 @@ export default function Clients() {
           </ul>
         </>
       )}
-      {clients?.length === 0 && <div className="empty"><p>No clients yet. Add your first one to start invoicing.</p></div>}
+      {clients?.length === 0 && <div className="empty"><p>{editor ? 'No clients yet. Add your first one to start invoicing.' : 'No clients yet.'}</p></div>}
       {clients?.length > 0 && (
         <ul className="list">
           {clients.map((c) => (
             <li key={c.id}>
               <span className="list-main">{c.name}{c.company && <span className="list-sub">{c.company}</span>}</span>
               <span className="list-meta">{c.email ?? 'Contact details hidden'}</span>
-              <span className="list-actions">
-                <button type="button" className="icon-btn" title="Edit" aria-label={`Edit ${c.name}`}
-                  onClick={() => open(setEditing, c)}><PencilSimple size={16} /></button>
-                <button type="button" className="icon-btn danger" title="Delete" aria-label={`Delete ${c.name}`}
-                  onClick={() => open(setDeleting, c)}><Trash size={16} /></button>
-              </span>
+              {editor && (
+                <span className="list-actions">
+                  <button type="button" className="icon-btn" title="Edit" aria-label={`Edit ${c.name}`}
+                    onClick={() => open(setEditing, c)}><PencilSimple size={16} /></button>
+                  <button type="button" className="icon-btn danger" title="Delete" aria-label={`Delete ${c.name}`}
+                    onClick={() => open(setDeleting, c)}><Trash size={16} /></button>
+                </span>
+              )}
             </li>
           ))}
         </ul>

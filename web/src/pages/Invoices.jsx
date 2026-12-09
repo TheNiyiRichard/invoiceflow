@@ -5,6 +5,8 @@ import { getJson } from '../api.js'
 import { dueInfo, formatDate, formatMoney, initials } from '../format.js'
 import '../styles/invoices.css'
 import { SkeletonRows } from '../components/Skeleton.jsx'
+import { useAuth } from '../auth/AuthContext.js'
+import { canEdit } from '../auth/roles.js'
 
 const PAGE_SIZE = 20
 const TABS = ['All', 'Draft', 'Sent', 'Viewed', 'Overdue', 'Paid']
@@ -42,6 +44,8 @@ export default function Invoices() {
   const [params] = useSearchParams()
   const { state } = useLocation()
   const { status, page } = readQuery(params)
+  const { user } = useAuth()
+  const editor = canEdit(user)
 
   const query = new URLSearchParams({ page, pageSize: PAGE_SIZE })
   if (status) query.set('status', status)
@@ -70,7 +74,7 @@ export default function Invoices() {
       <div className="page-head">
         <h1 className="page-title">Invoices</h1>
         {data && <span className="page-count">{total} {status ? status.toLowerCase() : 'total'}</span>}
-        <Link className="page-action" to="/invoices/new"><Plus size={16} />New invoice</Link>
+        {editor && <Link className="page-action" to="/invoices/new"><Plus size={16} />New invoice</Link>}
       </div>
 
       {state?.deleted && <p className="notice notice--ok page-notice" role="status">{state.deleted} deleted.</p>}
@@ -97,7 +101,7 @@ export default function Invoices() {
         <div className="empty">
           {total > 0
             ? <p>Nothing on this page. <Link to={href(status, 1)}>Go to the first page</Link></p>
-            : <p>{status ? `No ${status.toLowerCase()} invoices.` : <>No invoices yet. <Link to="/invoices/new">Create your first one</Link></>}</p>}
+            : <p>{status ? `No ${status.toLowerCase()} invoices.` : <>No invoices yet. {editor && <Link to="/invoices/new">Create your first one</Link>}</>}</p>}
         </div>
       )}
 

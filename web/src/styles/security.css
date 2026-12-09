@@ -55,3 +55,39 @@
   .sess-row { flex-wrap: wrap; }
   .sess-btn { width: 100%; justify-content: center; }
 }
+
+/* Security centre: audit log and team (screen 1f) */
+.sec-block { max-width: 760px; margin-top: 40px; }
+.sec-block > .notice, .sec-block > .alert { margin: 0 0 var(--space-4); }
+.sec-block > .empty { margin-top: 0; }
+.sec-body strong { font-weight: 500; color: var(--color-ink); }
+
+.chain { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 var(--space-4); padding: 12px 14px; border-radius: var(--radius-sm); background: var(--color-green-tint); color: var(--color-green); font-size: 14px; line-height: 1.5; }
+.chain svg { flex: none; margin-top: 2px; }
+.chain span { color: var(--color-ink-2); text-wrap: pretty; }
+.chain strong { font-weight: 600; color: var(--color-green); }
+.chain--broken { background: var(--color-danger-tint); color: var(--color-danger); }
+.chain--broken strong { color: var(--color-danger); }
+.chain-head { font-family: var(--font-mono); font-size: 12.5px; color: var(--color-ink); }
+
+.audit-card { margin-top: 0; }
+.audit-table { min-width: 640px; }
+.audit-event { display: flex; align-items: center; gap: 10px; }
+
+.team-avatar { font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.team-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.team-role { height: 36px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); font: inherit; font-size: 13.5px; color: var(--color-ink); cursor: pointer; }
+.team-role:focus-visible { outline: 2px solid var(--color-green); outline-offset: 2px; }
+
+.role-options { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.role-options legend { margin-bottom: 7px; padding: 0; font-size: 13.5px; font-weight: 500; }
+.role-option { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); cursor: pointer; }
+.role-option:has(input:checked) { border-color: var(--color-green); background: var(--color-green-tint); }
+.role-option input { flex: none; margin: 3px 0 0; accent-color: var(--color-green); cursor: pointer; }
+.role-option strong { display: block; font-size: 14px; font-weight: 500; color: var(--color-ink); }
+.role-hint { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--color-muted); }
+
+@media (max-width: 600px) {
+  .team-actions { width: 100%; }
+  .team-role { flex: 1; }
+}

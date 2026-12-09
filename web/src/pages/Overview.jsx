@@ -8,6 +8,7 @@ import { dueInfo, formatMoney, formatMoneyShort, formatMonth, greeting, initials
 import Skeleton, { SkeletonRows } from '../components/Skeleton.jsx'
 import '../styles/invoices.css'
 import '../styles/dashboard.css'
+import { canEdit } from '../auth/roles.js'
 
 const RECENT = 5
 const ACTIVITY = 6
@@ -47,6 +48,7 @@ export default function Overview() {
   const [result, setResult] = useState({ data: null, failed: false })
 
   const owner = user?.role === 'Owner'
+  const editor = canEdit(user)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -63,17 +65,17 @@ export default function Overview() {
           <p className="dash-date">{todayLong()}</p>
           <h1 className="page-title">{greeting()}{first ? `, ${first}` : ''}.</h1>
         </div>
-        <Link className="page-action" to="/invoices/new"><Plus size={16} />New invoice</Link>
+        {editor && <Link className="page-action" to="/invoices/new"><Plus size={16} />New invoice</Link>}
       </div>
 
       {result.failed && <p className="alert" role="alert">Couldn’t load your dashboard. Refresh to try again.</p>}
       {!result.data && !result.failed && <DashboardSkeleton owner={owner} />}
-      {result.data && <Dashboard {...result.data} />}
+      {result.data && <Dashboard {...result.data} editor={editor} />}
     </>
   )
 }
 
-function Dashboard({ stats, flow, recent, activity }) {
+function Dashboard({ stats, flow, recent, activity, editor }) {
   const thisMonth = flow.at(-1)
   const top = chartTop(Math.max(...flow.map((m) => m.paid + m.outstanding)))
   const height = (v) => ({ height: `${(v / top) * 100}%` })
@@ -178,7 +180,7 @@ function Dashboard({ stats, flow, recent, activity }) {
           {recent.totalCount > 0 && <Link className="card-link" to="/invoices">View all {recent.totalCount}<ArrowRight size={13} /></Link>}
         </div>
         {recent.items.length === 0
-          ? <p className="card-empty">No invoices yet. <Link to="/invoices/new">Create your first one</Link></p>
+          ? <p className="card-empty">No invoices yet.{editor && <> <Link to="/invoices/new">Create your first one</Link></>}</p>
           : (
             <div className="table-scroll">
               <table className="table">

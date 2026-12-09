@@ -588,7 +588,7 @@ function InvoiceForm({ clients, initial, onGone }) {
       <aside className="preview-panel" aria-labelledby="preview-label">
         <p id="preview-label" className="preview-label">Live preview</p>
         <InvoicePreview
-          sender={{ name: user?.businessName || user?.fullName || '', email: user?.email ?? '' }}
+          sender={{ name: user?.accountName || user?.businessName || user?.fullName || '', email: user?.accountName ? '' : user?.email ?? '' }}
           client={clients.find((c) => c.id === form.clientId) ?? null}
           number={invoice?.number ?? 'Number on save'}
           issueDate={form.issueDate}

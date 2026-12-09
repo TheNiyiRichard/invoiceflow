@@ -8,6 +8,9 @@ import TextField from '../components/TextField.jsx'
 import { useAuth } from '../auth/AuthContext.js'
 import { deleteJson, fieldErrors, getJson, postJson } from '../api.js'
 import '../styles/security.css'
+import AuditLogSection from '../components/AuditLogSection.jsx'
+import TeamSection, { TeamMembership } from '../components/TeamSection.jsx'
+import { isOwner } from '../auth/roles.js'
 
 const CODE_COUNT = 10
 const CODE_ERROR = 'That code didn’t work. Use the newest code in your app, and check your phone sets its time automatically.'
@@ -37,6 +40,7 @@ export default function Security() {
   const [notice, setNotice] = useState('')
   const on = Boolean(user?.twoFactorEnabled)
   const left = user?.recoveryCodesLeft ?? 0
+  const owner = isOwner(user)
 
   function show(which) {
     setNotice('')
@@ -53,7 +57,11 @@ export default function Security() {
   return (
     <>
       <h1 className="page-title">Security</h1>
-      <p className="page-lede">How you sign in to Invoiceflow.</p>
+      <p className="page-lede">
+        {owner
+          ? 'How you sign in, where you’re signed in, everything that’s happened in your account, and who else can work in it.'
+          : 'How you sign in, and where you’re signed in.'}
+      </p>
 
       {notice && <p className="notice notice--ok" role="status">{notice}</p>}
 
@@ -97,6 +105,9 @@ export default function Security() {
         )}
       </div>
       <SignedInDevices />
+      {/* The audit log and the team are the owner's. The API refuses them to anyone else (Day 45). */}
+      {owner && <AuditLogSection />}
+      {owner ? <TeamSection /> : <TeamMembership onLeft={setNotice} />}
 
       <Dialog open={open === 'setup'} title="Set up two-factor sign-in" onClose={() => done()}>
         <SetupSteps onDone={done} onCancel={() => done()} />
