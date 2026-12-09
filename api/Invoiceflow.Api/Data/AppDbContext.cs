@@ -2,10 +2,11 @@ using Invoiceflow.Api.Auth;
 using Invoiceflow.Api.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Invoiceflow.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser currentUser) : IdentityDbContext<ApplicationUser>(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser currentUser, FieldCipher cipher) : IdentityDbContext<ApplicationUser>(options)
 {
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
@@ -24,6 +25,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
     {
         base.OnModelCreating(modelBuilder); // builds the Identity tables, must come first
 
+        // Encrypted at rest (Data/FieldCipher.cs). The converters keep the cipher, not this context.
+        var fields = cipher;
+        ValueConverter<string, string> Encrypted(string purpose) =>
+            new(v => fields.Encrypt(v, purpose), v => fields.Decrypt(v, purpose));
+
         modelBuilder.Entity<ApplicationUser>(u =>
         {
             u.HasIndex(x => x.NormalizedEmail).IsUnique().HasDatabaseName("EmailIndex");
@@ -34,9 +40,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, CurrentUser cu
         modelBuilder.Entity<Client>(c =>
         {
             c.Property(x => x.Name).HasMaxLength(200).IsRequired();
-            c.Property(x => x.Email).HasMaxLength(254).IsRequired();
+            // Encrypted at rest: a copy of the database shows only ciphertext. No length limit on the column,
+            // because ciphertext is longer than the text. ClientInput still caps what can be typed (254 and 500).
+            c.Property(x => x.Email).IsRequired().HasConversion(Encrypted(FieldEncryption.ClientEmail));
             c.Property(x => x.Company).HasMaxLength(200);
-            c.Property(x => x.Address).HasMaxLength(500);
+            // (ValueConverter): Address can be null, and EF never runs a converter on null, so the plain overload fits
+            c.Property(x => x.Address).HasConversion((ValueConverter)Encrypted(FieldEncryption.ClientAddress));
 
             c.HasOne<ApplicationUser>().WithMany()
                 .HasForeignKey(x => x.OwnerId)

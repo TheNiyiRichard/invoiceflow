@@ -12,6 +12,7 @@ using System.Security.Claims;
 using Invoiceflow.Api.Mail;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Invoiceflow.Api.Audit;
+using Invoiceflow.Api.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
 // QuestPDF: free Community licence (individuals and businesses under $1M a year)
@@ -41,6 +42,8 @@ builder.Services.AddScoped<Sessions>();
 builder.Services.AddScoped<AuditLog>();
 // Seals each audit entry to the one before it, with its own key (never the payment-link key)
 builder.Services.AddSingleton(new AuditChain(AuditChain.ReadKey(builder.Configuration)));
+// Encrypts sensitive fields at rest (client email and address, authenticator secrets) with its own key
+builder.Services.AddSingleton(new FieldCipher(FieldCipher.ReadKey(builder.Configuration)));
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
 
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
@@ -77,6 +80,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(o =>
     o.Tokens.AuthenticatorTokenProvider = OneTimeAuthenticatorTokenProvider.Provider;
 })
     .AddEntityFrameworkStores<AppDbContext>()
+    .AddUserStore<EncryptedUserStore>() // the same store, but the authenticator secret is encrypted before it's saved
     .AddClaimsPrincipalFactory<TeamClaimsFactory>() // + which account you work in, and your role there
     .AddPasswordValidator<CommonPasswordValidator>()
     .AddSignInManager<AppSignInManager>() // Identity's sign-in + a session per browser
@@ -184,7 +188,20 @@ builder.Services.AddScoped<OverdueInvoices>();
 if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<OverdueInvoicesJob>();
 
+// Once a browser has seen the site over HTTPS, it refuses plain HTTP for a year (not in development: localhost)
+builder.Services.AddHsts(o => { o.MaxAge = TimeSpan.FromDays(365); o.IncludeSubDomains = true; });
 var app = builder.Build();
+
+app.UseSecurityHeaders(); // first, so every response carries them, errors included
+
+// Values saved before Day 47 are plain text. Encrypt them once, before the first request reads anything.
+// (Tests start from an empty database.)
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    using var scope = app.Services.CreateScope();
+    await FieldEncryption.EncryptLegacyRowsAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+        app.Services.GetRequiredService<FieldCipher>(), app.Logger);
+}
 
 // API docs only on my own machine, never in production
 if (app.Environment.IsDevelopment())
@@ -197,6 +214,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseHttpsRedirection();
 app.UseAuthentication(); // first, so the send limit can tell users apart
 app.UseRateLimiter();

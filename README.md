@@ -25,8 +25,8 @@ Create invoices, send them with signed payment links, get paid by card, and see 
 - [x] Email verification before an account can send invoices
 - [x] Tamper-evident audit log
 - [x] Role-based access (Owner, Accountant, Viewer)
-- [ ] Encryption of sensitive fields at rest
-- [ ] Security headers, CSP and rate limiting
+- [x] Encryption of sensitive fields at rest
+- [x] Security headers, CSP and rate limiting
 - [x] Password reset: single-use 1-hour links, same reply for unknown emails, signs out every session
 - [x] Session list with remote sign-out, and an email for every new device
 - [x] Viewers never receive amounts or client contact details (left out on the server, deny by default)
@@ -50,6 +50,8 @@ $bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerat
 dotnet user-secrets set "PaymentLinks:Key" ([Convert]::ToBase64String($bytes)) --project api/Invoiceflow.Api
 $bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 dotnet user-secrets set "Audit:Key" ([Convert]::ToBase64String($bytes)) --project api/Invoiceflow.Api
+$bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+dotnet user-secrets set "Encryption:Key" ([Convert]::ToBase64String($bytes)) --project api/Invoiceflow.Api
 dotnet user-secrets set "Smtp:Username" "your-mailtrap-username" --project api/Invoiceflow.Api
 dotnet user-secrets set "Smtp:Password" "your-mailtrap-password" --project api/Invoiceflow.Api
 dotnet user-secrets set "Stripe:SecretKey" "sk_test_..." --project api/Invoiceflow.Api
@@ -66,6 +68,7 @@ Secrets live in user-secrets, never in the repo. Only Stripe **test** keys are a
 cd web
 npm ci
 npm run dev
+`npm run preview` (after `npm run build`) serves the built app on http://localhost:4173 with its real Content Security Policy.
 ```
 
 **Tests** (from the repo root, API stopped)
@@ -131,6 +134,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 44 | Dec 1 | Tamper-evident audit log: each entry HMAC-sealed to the one before, plus a verify endpoint |
 | 45 | Dec 2 | Team invites and roles: Owner, Accountant and Viewer, enforced by server-side policies |
 | 46 | Dec 3 | Viewer masking: amounts, notes and contact details left out of their JSON, deny by default |
+| 47 | Dec 4 | AES-GCM encryption for client contact details and 2FA secrets; security headers and a CSP |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst
