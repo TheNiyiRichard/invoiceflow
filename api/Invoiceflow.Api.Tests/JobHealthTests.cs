@@ -3,6 +3,7 @@ using Invoiceflow.Api.Jobs;
 
 namespace Invoiceflow.Api.Tests;
 
+[Trait("Category", "Unit")]
 // The heartbeat on its own, with a clock the test controls
 public class JobHeartbeatTests
 {

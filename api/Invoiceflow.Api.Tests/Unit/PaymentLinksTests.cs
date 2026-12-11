@@ -3,6 +3,7 @@ using Invoiceflow.Api.Payments;
 
 namespace Invoiceflow.Api.Tests;
 
+[Trait("Category", "Unit")]
 // The signing on its own, with a clock the test controls
 public class PaymentLinksTests
 {
