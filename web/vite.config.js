@@ -5,6 +5,10 @@ import { netlifyHeaders, securityHeaders } from './security-headers.js'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), netlifyHeaders()],
+  // Font files stay real files, never data: URLs, so the CSP can stay font-src 'self'
+  build: {
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf)$/.test(file) ? false : undefined),
+  },
   server: {
     port: 5173,
     strictPort: true,

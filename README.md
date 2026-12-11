@@ -68,7 +68,7 @@ Secrets live in user-secrets, never in the repo. Only Stripe **test** keys are a
 cd web
 npm ci
 npm run dev
-`npm run preview` (after `npm run build`) serves the built app on http://localhost:4173 with its real Content Security Policy.
+`npm run preview` (after `npm run build`) serves the built app on http://localhost:4173 with its real Content Security Policy. Add `-- --host 127.0.0.1` when scanning it with ZAP.
 ```
 
 **Tests** (from the repo root, API stopped)
@@ -83,6 +83,11 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | https://localhost:7171/swagger | API docs (development only) |
 | https://localhost:7171/api/health/db | Database health: Healthy / Unhealthy |
 | https://localhost:7171/api/health/jobs | Background job health: Unhealthy if the overdue check hasn't run in 2 hours |
+
+## Security testing
+
+- `dotnet test`: 148 integration tests, including route-walking checks that every endpoint requires sign-in, enforces ownership and respects team roles
+- OWASP ZAP baseline scan (passive) against the built app: plan in [`docs/security/zap-baseline.yaml`](docs/security/zap-baseline.yaml), findings and decisions in [`docs/security/zap-baseline.md`](docs/security/zap-baseline.md)
 
 ## Build log
 
@@ -136,6 +141,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 46 | Dec 3 | Viewer masking: amounts, notes and contact details left out of their JSON, deny by default |
 | 47 | Dec 4 | AES-GCM encryption for client contact details and 2FA secrets; security headers and a CSP |
 | 48 | Dec 5 | Security centre: audit log with chain check and safe CSV export, team management, role-aware buttons |
+| 49 | Dec 6 | Week 7 review: OWASP ZAP baseline scan and fixes, self-hosted fonts, pages loaded on demand |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst

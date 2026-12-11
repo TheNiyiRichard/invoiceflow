@@ -1,0 +1,52 @@
+# OWASP ZAP baseline scan for Invoiceflow. Passive only: ZAP inspects responses and never attacks anything.
+# Run it against the built app (npm run preview -- --host 127.0.0.1) with the API running. See the README.
+env:
+  contexts:
+    - name: invoiceflow
+      urls:
+        - http://127.0.0.1:4173/
+      includePaths:
+        - "http://127.0.0.1:4173.*"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+      maxAlertsPerRule: 10
+
+  # A single-page app has almost no links for a spider to follow, so every public route is listed
+  - type: requestor
+    requests:
+      - url: http://127.0.0.1:4173/
+      - url: http://127.0.0.1:4173/sign-in
+      - url: http://127.0.0.1:4173/register
+      - url: http://127.0.0.1:4173/forgot-password
+      - url: http://127.0.0.1:4173/verify-email
+      - url: http://127.0.0.1:4173/reset-password
+      - url: http://127.0.0.1:4173/join
+      - url: http://127.0.0.1:4173/pay/not-a-real-link
+      - url: http://127.0.0.1:4173/api/health
+      - url: http://127.0.0.1:4173/api/health/db
+      - url: http://127.0.0.1:4173/api/auth/me
+      - url: http://127.0.0.1:4173/api/clients
+      - url: http://127.0.0.1:4173/api/pay/not-a-real-link
+
+  - type: spider
+    parameters:
+      context: invoiceflow
+      maxDuration: 1
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: ${ZAP_REPORT_DIR}
+      reportFile: ${ZAP_REPORT_NAME}
+      reportTitle: Invoiceflow ZAP baseline

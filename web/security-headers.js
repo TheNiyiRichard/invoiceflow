@@ -3,8 +3,8 @@
 const csp = [
   "default-src 'self'",
   "script-src 'self' https://js.stripe.com https://*.js.stripe.com", // our bundle + Stripe's card form
-  "style-src 'self' https://fonts.googleapis.com",                   // no inline <style>: React styles go through the DOM
-  "font-src 'self' https://fonts.gstatic.com",
+  "style-src 'self'",                                                // no inline <style>: React styles go through the DOM
+  "font-src 'self'",                                                 // self-hosted (Day 49): nothing from Google
   "img-src 'self' data: https://*.stripe.com",                      // data: = the 2FA QR code, drawn in the browser
   "connect-src 'self' https://api.stripe.com",                       // the API is same-origin (proxy)
   "frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com",
@@ -21,6 +21,7 @@ export const securityHeaders = {
   'Referrer-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")',
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+  'Cross-Origin-Resource-Policy': 'same-origin',
 }
 
 // Netlify reads dist/_headers: a path, then indented "Name: value" lines
