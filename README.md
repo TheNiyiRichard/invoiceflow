@@ -89,6 +89,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 - `dotnet test`: unit and integration tests, including route-walking checks that every endpoint requires sign-in, enforces ownership and respects team roles
 - `dotnet test --filter Category=Unit`: 42 fast unit tests (money maths, payment-link signing, the audit seal) that need no database
 - OWASP ZAP baseline scan (passive) against the built app: plan in [`docs/security/zap-baseline.yaml`](docs/security/zap-baseline.yaml), findings and decisions in [`docs/security/zap-baseline.md`](docs/security/zap-baseline.md)
+- **Integration tests** (`dotnet test --filter "Category!=Unit"`): hardened session cookie, lockout, stolen-cookie replay after sign-out, and a walker that checks no list or summary endpoint shows another account's data.
 
 ## Build log
 
@@ -144,6 +145,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 48 | Dec 5 | Security centre: audit log with chain check and safe CSV export, team management, role-aware buttons |
 | 49 | Dec 6 | Week 7 review: OWASP ZAP baseline scan and fixes, self-hosted fonts, pages loaded on demand |
 | 50 | Dec 7 | Core unit tests: money maths, payment-link signing and the audit seal |
+| 51 | Dec 8 | Integration tests: hardened cookie, lockout, stolen-cookie replay, no data leaks in any list |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst
