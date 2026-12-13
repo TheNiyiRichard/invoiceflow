@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Least privilege: CI only needs to read the code
+permissions:
+  contents: read
+
+# A newer push cancels the run that's still going
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # A real SQL Server that exists only for this run
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: ${{ secrets.CI_SQL_PASSWORD }}
+        ports:
+          - 1433:1433
+
+    env:
+      DOTNET_NOLOGO: true
+      # ApiFactory reads this. The name contains "Test", so the safety check lets it be deleted and rebuilt.
+      INVOICEFLOW_TEST_DB: Server=localhost,1433;Database=InvoiceflowTest;User Id=sa;Password=${{ secrets.CI_SQL_PASSWORD }};TrustServerCertificate=True
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: No vulnerable packages
+        run: |
+          dotnet list package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::A NuGet package has a known vulnerability. Update it (see the list above)."
+            exit 1
+          fi
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      - name: Wait for SQL Server
+        run: |
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/localhost/1433) >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          echo "::error::SQL Server didn't start"; exit 1
+
+      - name: Test
+        run: dotnet test --no-build -c Release
+
+  web:
+    name: Web lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install (exact versions from the lockfile)
+        run: npm ci
+
+      - name: No high-severity vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

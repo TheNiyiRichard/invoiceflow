@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories:
+      - "/api/Invoiceflow.Api"
+      - "/api/Invoiceflow.Api.Tests"
+    schedule:
+      interval: weekly
+    ignore:
+      # Stay on .NET 10 (LTS). Moving to 11 is a decision, not an automatic update.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      dotnet:
+        patterns: ["Microsoft.*", "System.*"]
+
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly

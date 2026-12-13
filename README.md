@@ -1,4 +1,5 @@
 # InvoiceFlow
+[![CI](https://github.com/TheNiyiRichard/invoiceflow/actions/workflows/ci.yml/badge.svg)](https://github.com/TheNiyiRichard/invoiceflow/actions/workflows/ci.yml)
 
 Invoicing for freelancers, with security built in from day one.
 
@@ -146,6 +147,7 @@ Uses a separate `InvoiceflowTest` database that is deleted and rebuilt on every 
 | 49 | Dec 6 | Week 7 review: OWASP ZAP baseline scan and fixes, self-hosted fonts, pages loaded on demand |
 | 50 | Dec 7 | Core unit tests: money maths, payment-link signing and the audit seal |
 | 51 | Dec 8 | Integration tests: hardened cookie, lockout, stolen-cookie replay, no data leaks in any list |
+| 52 | Dec 9 | CI: build and test on every push (real SQL Server), CodeQL, Dependabot, vulnerable-package gate |
 ## Author
 
 Adeniyi Richard Adedokun, full stack developer & cybersecurity analyst
